@@ -1,0 +1,198 @@
+@import "tailwindcss";
+
+@theme {
+  /* ── Colors (Vibrant Tech Theme) ────────────────────────── */
+  --color-background: #040e21;
+  --color-surface: #040e21;
+  --color-surface-dim: #040e21;
+  --color-surface-bright: #1c2c4a;
+  --color-surface-container-lowest: #000000;
+  --color-surface-container-low: #071328;
+  --color-surface-container: #0c1931;
+  --color-surface-container-high: #111f39;
+  --color-surface-container-highest: #162541;
+
+  --color-accent: #7bd1fa;             /* Sky Blue Accent */
+  --color-accent-glow: rgba(123, 209, 250, 0.3);
+  --color-accent-dim: rgba(123, 209, 250, 0.15);
+
+  --color-secondary: #b1ddf7;          /* Steel Blue Support */
+  --color-tertiary: #c081ff;           /* Neon Purple / Violet */
+  --color-deep-blue: #1c4c60;          /* Tonal Container Dark */
+
+  --color-foreground: #ffffff;         /* Main text */
+  --color-muted: #dce5ff;              /* Vibrant text secondary */
+  --color-dim: #a1abc4;                /* Muted text variant */
+
+  --color-on-surface: #dce5ff;
+  --color-on-surface-variant: #a1abc4;
+  --color-inverse-surface: #f9f9ff;
+  --color-inverse-on-surface: #4b556b;
+  --color-outline: #6b758d;
+  --color-outline-variant: #3e485e;
+  --color-surface-tint: #7bd1fa;
+  --color-primary: #7bd1fa;
+  --color-on-primary: #00465d;
+  --color-primary-container: #51aad2;
+  --color-on-primary-container: #002635;
+  --color-inverse-primary: #006787;
+  --color-on-secondary: #215065;
+  --color-secondary-container: #1c4c60;
+  --color-on-secondary-container: #aad7ef;
+  --color-on-tertiary: #32005b;
+  --color-tertiary-container: #b36afd;
+  --color-on-tertiary-container: #130028;
+  --color-error: #ff716c;
+  --color-on-error: #490006;
+  --color-error-container: #9f0519;
+  --color-on-error-container: #ffa8a3;
+  --color-primary-fixed: #7bd1fa;
+  --color-primary-fixed-dim: #6cc3eb;
+  --color-on-primary-fixed: #003041;
+  --color-on-primary-fixed-variant: #004f69;
+  --color-secondary-fixed: #b1ddf7;
+  --color-secondary-fixed-dim: #a3cfe8;
+  --color-on-secondary-fixed: #063d51;
+  --color-on-secondary-fixed-variant: #2c596f;
+  --color-tertiary-fixed: #cd9bff;
+  --color-tertiary-fixed-dim: #c488ff;
+  --color-on-tertiary-fixed: #270049;
+  --color-on-tertiary-fixed-variant: #550095;
+  --color-primary-dim: #6cc3eb;
+  --color-secondary-dim: #a3cfe8;
+  --color-tertiary-dim: #c081ff;
+  --color-error-dim: #d7383b;
+  --color-surface-variant: #162541;
+
+  --color-border: rgba(255, 255, 255, 0.1);
+  --color-border-variant: rgba(255, 255, 255, 0.05);
+
+  /* Glassmorphism Tokens */
+  --color-glass-bg: rgba(255, 255, 255, 0.05);
+  --color-glass-bg-strong: rgba(255, 255, 255, 0.1);
+  --color-glass-border: rgba(255, 255, 255, 0.1);
+  --glass-blur: blur(12px);
+
+  /* ── Typography ────────────────────────────────────────── */
+  --font-display: 'Inter', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  /* ── Spacing & Radius ───────────────────────────────────── */
+  --radius-sm: 0.25rem;
+  --radius-DEFAULT: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+  --radius-full: 9999px;
+
+  --space-base: 8px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 48px;
+
+  /* Legacy utility bindings */
+  --radius-lg-legacy: 12px;
+  --radius-xl-legacy: 24px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+}
+
+/* Utility classes for Glassmorphism */
+@utility glass-panel {
+  background: var(--color-glass-bg);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--color-glass-border);
+  border-radius: var(--radius-xl);
+}
+
+@utility glass-l2 {
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--color-border);
+}
+
+@utility glass-l3 {
+  background: rgba(255, 255, 255, 0.10);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+}
+
+@utility glass-l4 {
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: 1px solid var(--color-accent-glow);
+}
+
+@utility glass-button {
+  background: var(--color-glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--color-glass-border);
+  transition: all 0.2s ease;
+  &:hover {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: var(--color-accent);
+  }
+}
+
+/* ── Theme Identity Tokens ──────────────────────────────────────── */
+/* Defaults (no theme set) — the cyan/violet baseline that exists today. */
+:root {
+  --mode-energy-color:  var(--color-accent);
+  --mode-border-glow:   0 0 0px transparent;
+  --mode-bg-tint:       transparent;
+  --mode-particle-hue:  200;
+
+  /* Per-theme palette tokens (consumed by AppShell's isHot accent and by
+     in-canvas BioTendrils reads; thermal canvas uses its own internal palette
+     so these are advisory for thermal but binding for bio). */
+  --theme-accent:   #7bd1fa;
+  --theme-accent-2: #c081ff;
+  --theme-hot:      #ff716c;
+  --theme-bg:       #040e21;
+}
+
+[data-theme="thermal"] {
+  --mode-energy-color:  #ff8c5a;
+  --mode-border-glow:   0 0 14px rgba(255, 113, 108, calc(var(--bass-energy, 0) * 0.7));
+  --mode-bg-tint:       rgba(255, 80, 40, 0.035);
+  --mode-particle-hue:  15;
+
+  --theme-accent:   #7bd1fa;
+  --theme-accent-2: #c081ff;
+  --theme-hot:      #ff716c;
+  --theme-bg:       #040e21;
+}
+
+[data-theme="bio"] {
+  --mode-energy-color:  #6cffb6;
+  --mode-border-glow:   0 0 14px rgba(108, 255, 182, calc(var(--bass-energy, 0) * 0.7));
+  --mode-bg-tint:       rgba(108, 255, 182, 0.04);
+  --mode-particle-hue:  150;
+
+  --theme-accent:   #6cffb6;
+  --theme-accent-2: #4dffd2;
+  --theme-hot:      #c8ff4d;
+  --theme-bg:       #021a14;
+}
+
+[data-theme="corona"] {
+  --mode-energy-color:  #ff9955;
+  --mode-border-glow:   0 0 14px rgba(255, 140, 80, calc(var(--bass-energy, 0) * 0.7));
+  --mode-bg-tint:       rgba(255, 100, 30, 0.020);
+  --mode-particle-hue:  25;
+
+  --theme-accent:   #ff9955;    /* nebula orange */
+  --theme-accent-2: #7bd1fa;    /* cyan core */
+  --theme-hot:      #ff3300;    /* deep red */
+  --theme-bg:       #000008;    /* near-black deep space */
+}

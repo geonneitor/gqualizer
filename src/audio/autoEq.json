@@ -1,0 +1,34 @@
+{
+  "profiles": [
+    {
+      "id": "neutral",
+      "name": "Firma Neutral (Standard)",
+      "offsets": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "desc": "Respuesta plana sin coloreo."
+    },
+    {
+      "id": "sony_xm4",
+      "name": "Sony WH-1000XM4",
+      "offsets": [-4.5, -2.0, 1.5, 0.5, 2.0, 3.5, 4.0, 3.0, 1.5, 0.5],
+      "desc": "Doma los bajos y realza la claridad."
+    },
+    {
+      "id": "airpods_pro",
+      "name": "AirPods Pro",
+      "offsets": [1.5, 0.5, -0.5, 0.0, 1.0, 2.0, 2.5, 1.5, 0.5, 0.0],
+      "desc": "Compensación para el perfil de Apple."
+    },
+    {
+      "id": "bose_qc",
+      "name": "Bose QuietComfort",
+      "offsets": [2.5, 1.5, 0.5, 0.0, 1.5, 2.0, 3.0, 2.5, 1.0, 0.5],
+      "desc": "Añade cuerpo y aire a la firma Bose."
+    },
+    {
+      "id": "samsung_buds",
+      "name": "Samsung Galaxy Buds",
+      "offsets": [1.0, 0.5, 0.0, 0.5, 1.5, 2.5, 2.0, 1.5, 1.0, 0.5],
+      "desc": "Ajuste equilibrado para drivers Harman."
+    }
+  ]
+}
