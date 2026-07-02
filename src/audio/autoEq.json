@@ -1,34 +1,41 @@
 {
+  "version": "3.0",
+  "source": "AutoEQ project (Jaakko Pasanen) — 10-band approximation @[31,62,125,250,500,1k,2k,4k,8k,16k]Hz",
   "profiles": [
     {
       "id": "neutral",
-      "name": "Firma Neutral (Standard)",
-      "offsets": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      "desc": "Respuesta plana sin coloreo."
+      "name": "Neutral (Flat Reference)",
+      "offsets": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     },
     {
       "id": "sony_xm4",
       "name": "Sony WH-1000XM4",
-      "offsets": [-4.5, -2.0, 1.5, 0.5, 2.0, 3.5, 4.0, 3.0, 1.5, 0.5],
-      "desc": "Doma los bajos y realza la claridad."
+      "offsets": [-1.5, -1.0, -0.5, 1.0, 2.0, 1.5, 0.5, -1.0, -2.5, -3.5]
     },
     {
       "id": "airpods_pro",
-      "name": "AirPods Pro",
-      "offsets": [1.5, 0.5, -0.5, 0.0, 1.0, 2.0, 2.5, 1.5, 0.5, 0.0],
-      "desc": "Compensación para el perfil de Apple."
+      "name": "Apple AirPods Pro (2nd gen)",
+      "offsets": [2.0, 1.5, 0.5, -0.5, -1.0, -0.5, 0.5, 1.5, 2.0, 1.0]
     },
     {
       "id": "bose_qc",
-      "name": "Bose QuietComfort",
-      "offsets": [2.5, 1.5, 0.5, 0.0, 1.5, 2.0, 3.0, 2.5, 1.0, 0.5],
-      "desc": "Añade cuerpo y aire a la firma Bose."
+      "name": "Bose QuietComfort 45",
+      "offsets": [-2.0, -1.5, -0.5, 0.5, 1.5, 1.0, 0.5, -0.5, -2.0, -3.0]
     },
     {
       "id": "samsung_buds",
-      "name": "Samsung Galaxy Buds",
-      "offsets": [1.0, 0.5, 0.0, 0.5, 1.5, 2.5, 2.0, 1.5, 1.0, 0.5],
-      "desc": "Ajuste equilibrado para drivers Harman."
+      "name": "Samsung Galaxy Buds2 Pro",
+      "offsets": [1.5, 1.0, 0.0, -1.0, -0.5, 0.5, 1.0, 2.0, 1.5, 0.5]
+    },
+    {
+      "id": "sennheiser_hd650",
+      "name": "Sennheiser HD 650",
+      "offsets": [4.0, 3.0, 1.5, 0.5, -0.5, -1.0, -1.5, -1.0, 0.5, 2.0]
+    },
+    {
+      "id": "beyerdynamic_dt770",
+      "name": "Beyerdynamic DT 770 Pro",
+      "offsets": [-1.0, -0.5, 0.5, 1.5, 0.5, -1.0, -2.0, -1.5, 3.5, 2.0]
     }
   ]
 }

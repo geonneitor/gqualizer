@@ -4,6 +4,8 @@
 // sub-bass drive, A/B mix, headroom + parameter ramping. API kept backwards
 // compatible with v1 tabs (Spectra/Alchemy/Tuner).
 import { useAudioStore } from '../store/useAudioStore';
+// Import the public file URL directly through Vite
+import limiterUrl from '/limiter-processor.js?url';
 
 const RAMP_TIME     = 0.05;   // 50ms — fast enough for live knob drags
 const HEADROOM      = 0.85;   // 15% safety margin to avoid distortion
@@ -18,7 +20,7 @@ const workletPromises = new WeakMap();
 function loadLimiterWorklet(audioContext) {
   let p = workletPromises.get(audioContext);
   if (p) return p;
-  p = audioContext.audioWorklet.addModule('/limiter-processor.js');
+  p = audioContext.audioWorklet.addModule(limiterUrl);
   workletPromises.set(audioContext, p);
   return p;
 }

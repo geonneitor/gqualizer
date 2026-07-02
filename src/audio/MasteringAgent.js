@@ -103,6 +103,16 @@ export class MasteringAgent {
 
         if (elapsed >= DURATION_MS) {
           clearInterval(interval);
+
+          // P-03 FIX: if no spectrum was captured (e.g. music paused mid-analysis),
+          // resolve with null immediately so callers can reset their UI state.
+          if (!this._snapshotBuffer.length) {
+            store.getState().setTunerFeedback('⚠ Sin señal de audio. Reproduce un track e inténtalo de nuevo.');
+            store.getState().setTunerState('idle');
+            resolve(null);
+            return;
+          }
+
           const recommendation = await this._buildSnapshotRecommendation(this._snapshotBuffer, state, engine, freq);
           store.getState().setTunerFeedback(`✅ Análisis completo. Score: ${recommendation.quality}/100`);
 
@@ -177,20 +187,23 @@ export class MasteringAgent {
 
     const avgQuality = Math.round(snapshots.reduce((s, p) => s + p.overallScore, 0) / snapshots.length);
 
-    // Heuristic mastering tuning — full aiTuner v4
+    // Heuristic mastering tuning — aiTuner v5
     const fft = lastFreq || engine.getAnalyserData().freq;
     const volumePct = Math.round((state.volume || 0.8) * 100);
     // Fatigue factor: tracks listening session length to gently tame treble after the first hour.
     const listeningMs = state.userProfile?.totalListeningMs || 0;
     const fatigueFactor = Math.max(0.7, 1.0 - Math.min(0.3, (listeningMs - 3600000) / (2 * 3600000)));
 
+    // M-02: pass SpectralAnalyzer issue codes so aiTuner feedback is coherent
+    // with the actual 30-frame averaged analysis — no duplicated logic.
     const tuned = await analyzeFftAndTune(
       fft,
       state.deviceType,
       volumePct,
       fatigueFactor,
       { bass: 1, crisp: 1, width: 1 },
-      'neutral'
+      'neutral',
+      persistentIssues
     );
 
     // aiTuner returns absolute target gains; convert to relative corrections
