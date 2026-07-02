@@ -4,7 +4,7 @@ import { EffectComposer, Bloom } from '@react-three/postprocessing';
 import { useAudioStore } from '../../../store/useAudioStore';
 import { useEffect, useState } from 'react';
 import { getDeviceProfile, getQualityPreset } from '../../../audio/deviceProfiler';
-import Audiolito from '../../../components/canvas/Audiolito';
+import SkyLayers from './SkyLayers';
 import { Environment } from '@react-three/drei';
 import { ChromaticAberration, Noise, Vignette } from '@react-three/postprocessing';
 import { BlendFunction } from 'postprocessing';
@@ -70,7 +70,7 @@ export default function VoidScene({ activeTab }) {
       <ambientLight intensity={0.2} />
       <Environment preset="studio" />
 
-      <Audiolito />
+      <SkyLayers />
 
       <OrbitControls
         enableZoom={false}
