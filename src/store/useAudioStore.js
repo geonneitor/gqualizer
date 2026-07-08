@@ -1,5 +1,19 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { saveSetting, getSetting } from '../audio/vaultStorage';
+
+const vaultStorageEngine = {
+  getItem: async (name) => {
+    const val = await getSetting(name);
+    return val !== undefined ? JSON.parse(val) : null;
+  },
+  setItem: async (name, value) => {
+    await saveSetting(name, JSON.stringify(value));
+  },
+  removeItem: async (name) => {
+    // no-op, not needed for our use case
+  }
+};
 
 export const useAudioStore = create(
   persist(
@@ -139,13 +153,15 @@ export const useAudioStore = create(
       },
     }),
     {
-      name: 'gqualize-user-prefs-v1', // localStorage key
-      // D-01: Only persist user preferences — never audio state or ephemeral UI state.
-      // isPlaying, masteringDNA, tunerState, globalTemperature etc. are intentionally excluded.
+      name: 'gqualize-user-prefs-v1', // vaultStorage key
+      storage: vaultStorageEngine,
+      // Persist user preferences and long-term session state
       partialize: (state) => ({
-        deviceType:         state.deviceType,
-        tunerLearnFromUser: state.tunerLearnFromUser,
-        userProfile:        state.userProfile,
+        deviceType:           state.deviceType,
+        tunerLearnFromUser:   state.tunerLearnFromUser,
+        userProfile:          state.userProfile,
+        globalTemperature:    state.globalTemperature,
+        aiNotificationsMuted: state.aiNotificationsMuted,
       }),
     }
   )

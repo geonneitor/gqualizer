@@ -17,34 +17,50 @@ export default function ArchiveTab() {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center h-full text-white w-full animate-in fade-in duration-300 pt-6">
+    <div className="w-full flex flex-col items-center gap-6 max-w-5xl mx-auto animate-in fade-in duration-300 pt-6">
       
       {/* Background Decor */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden flex items-center justify-center opacity-10">
         <div className="w-125 h-125 bg-(--color-accent) rounded-full blur-[150px] absolute mix-blend-screen transform"></div>
       </div>
 
-      <div className="relative z-10 glass-l2 p-12 rounded-(--radius-xl) flex flex-col items-center max-w-md w-full shadow-[0_20px_50px_rgba(0,0,0,0.6)] border-white/10">
-        <Upload className="w-16 h-16 text-(--color-accent) mb-6 drop-shadow-[0_0_12px_var(--color-accent-glow)]" />
+      <div className="relative z-10 w-full max-w-2xl glass-l2 rounded-(--radius-xl) p-6 md:p-8 shadow-[0_20px_50px_rgba(0,0,0,0.5)] flex flex-col gap-6">
         
-        <h2 className="font-display text-2xl text-white mb-2 font-black uppercase tracking-tighter drop-shadow-[0_0_8px_var(--color-accent-glow)]">
-          GQUALIZE Archive
-        </h2>
-        <p className="text-(--color-dim)/70 text-center mb-8 font-body text-xs leading-relaxed">
-          Upload local audio files to the GQUALIZE core. Supported formats: WAV, MP3, FLAC.
-        </p>
-        
-        <label className="w-full relative inline-block">
-          <input 
-            type="file" 
-            accept="audio/*" 
-            className="sr-only peer" 
-            onChange={handleFileUpload}
-          />
-          <div className="w-full bg-linear-to-r from-(--color-accent) to-(--color-tertiary) text-black font-mono text-xs font-bold py-4 rounded-lg shadow-[0_0_20px_var(--color-accent-glow)] hover:shadow-[0_0_30px_rgba(192,129,255,0.4)] hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 flex items-center justify-center cursor-pointer uppercase tracking-widest text-center select-none">
-            Select Audio File
+        {/* Panel Header */}
+        <div className="flex justify-between items-center border-b border-white/10 pb-4">
+          <div>
+            <h1 className="font-display text-2xl text-white flex items-center gap-3 font-black drop-shadow-[0_0_8px_var(--color-accent-glow)] uppercase tracking-tighter">
+              <Upload className="w-6 h-6 text-(--color-accent)" />
+              ARCHIVE
+            </h1>
+            <p className="font-mono text-[9px] text-(--color-dim)/70 uppercase tracking-widest mt-1">Local File Uplink</p>
           </div>
-        </label>
+        </div>
+        
+        {/* Upload Zone */}
+        <div className="flex flex-col items-center justify-center py-12 px-6 border-2 border-dashed border-white/10 rounded-lg bg-black/20 hover:bg-black/40 hover:border-(--color-accent)/30 transition-all duration-300">
+          <Upload className="w-12 h-12 text-(--color-dim) mb-4 opacity-50" />
+          <p className="font-body text-sm text-(--color-dim) text-center max-w-sm mb-6 leading-relaxed">
+            Drop your audio files here to process through the GQUALIZE core.
+          </p>
+          
+          <label className="relative inline-block cursor-pointer">
+            <input 
+              type="file" 
+              accept="audio/*" 
+              className="sr-only peer" 
+              onChange={handleFileUpload}
+            />
+            <div className="px-8 py-3 bg-white/5 border border-(--color-accent)/30 text-(--color-accent) font-mono text-[10px] font-bold uppercase tracking-widest rounded-lg hover:bg-(--color-accent)/10 hover:shadow-[0_0_15px_rgba(123,209,250,0.3)] hover:scale-[1.02] active:scale-[0.98] transition-all duration-300">
+              Select Audio File
+            </div>
+          </label>
+          
+          <span className="font-mono text-[8px] text-(--color-dim)/40 uppercase tracking-widest mt-6">
+            Supported: WAV, MP3, FLAC
+          </span>
+        </div>
+
       </div>
     </div>
   );

@@ -210,7 +210,7 @@ export function TunerTab() {
     <div className="w-full max-w-6xl mx-auto flex flex-col gap-6 animate-in fade-in duration-300 pt-4 pb-12">
 
       {/* Header */}
-      <header className="flex justify-between items-end border-b border-white/10 pb-3 px-1">
+      <header className="flex justify-between items-end border-b border-white/10 pb-4">
         <div className="flex items-center gap-3">
           <Wand2 className="w-6 h-6 text-(--color-accent) drop-shadow-[0_0_8px_var(--color-accent-glow)]" />
           <div>

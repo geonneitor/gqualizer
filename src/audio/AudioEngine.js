@@ -28,8 +28,10 @@ function loadLimiterWorklet(audioContext) {
 class AudioEngine {
   constructor() {
     this.audioContext = null;
-    this.audioElement = null;
+    this.audioBuffer = null;
     this.sourceNode = null;
+    this.pausedAt = 0;
+    this.playbackStartTime = 0;
     this.eqFilters = [];
     this.analyser = null;
 
@@ -110,7 +112,7 @@ class AudioEngine {
       masterGain: this.masterGain,
       bypassGain: this.bypassGain,
       processedGain: this.processedGain,
-      audioElement: this.audioElement,
+      audioBuffer: this.audioBuffer,
       sourceNode: this.sourceNode,
       isInitialized: this.isInitialized,
     };
@@ -205,16 +207,7 @@ class AudioEngine {
       this.bypassGain.connect(this.audioContext.destination);
       this.processedGain.connect(this.audioContext.destination);
 
-      // HTML5 Audio Element
-      this.audioElement = new Audio();
-      this.audioElement.crossOrigin = 'anonymous';
-      this.audioElement.loop = true;
-      this.audioElement.addEventListener('ended', () => {
-        if (useAudioStore) useAudioStore.getState().setPlaying(false);
-      });
-
-      this.sourceNode = this.audioContext.createMediaElementSource(this.audioElement);
-      this.sourceNode.connect(this.analyser);
+      // (No HTML5 Audio Element; we will use AudioBufferSourceNode in play())
 
       this.isInitialized = true;
       this.startTelemetryLoop();
@@ -408,9 +401,9 @@ class AudioEngine {
       console.warn('AudioWorklet unavailable, falling back to DynamicsCompressor', err);
       this.useWorkletFallback = true;
       const c = this.audioContext.createDynamicsCompressor();
-      c.threshold.value = -1;
-      c.knee.value = 6;
-      c.ratio.value = 6;
+      c.threshold.value = -20;
+      c.knee.value = 0;
+      c.ratio.value = 12;
       c.attack.value = 0.005;
       c.release.value = 0.1;
       this.limiterNode = c;
@@ -428,6 +421,10 @@ class AudioEngine {
   // ── Public API ────────────────────────────────────────────────────────
 
   async loadFile(file) {
+    if (useAudioStore) useAudioStore.getState().setPlaying(false);
+    this.pause();
+    this.pausedAt = 0;
+
     try {
       await this.initialize();
     } catch (err) {
@@ -436,13 +433,36 @@ class AudioEngine {
     }
     this.resume();
     this.stopSynth();
-    const url = URL.createObjectURL(file);
-    this.audioElement.src = url;
-    this.audioElement.load();
+
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const audioBuffer = await new Promise((resolve, reject) => {
+        this.audioContext.decodeAudioData(
+          arrayBuffer,
+          (buffer) => resolve(buffer),
+          (err)    => reject(err)
+        );
+      });
+      
+      this.audioBuffer = audioBuffer;
+      if (this.sourceNode) {
+        try { this.sourceNode.disconnect(); } catch (e) {}
+        this.sourceNode = null;
+      }
+    } catch (error) {
+      console.error('❌ Failed to load file:', error);
+      throw new Error('No se pudo decodificar el archivo de audio. Intenta con un MP3 o WAV.');
+    }
   }
 
-  getDuration() { return this.audioElement ? this.audioElement.duration || 0 : 0; }
-  getCurrentTime() { return this.audioElement ? this.audioElement.currentTime || 0 : 0; }
+  getDuration() { return this.audioBuffer ? this.audioBuffer.duration : 0; }
+  
+  getCurrentTime() { 
+    if (useAudioStore && useAudioStore.getState().isPlaying) {
+      return this.audioContext ? this.audioContext.currentTime - this.playbackStartTime : 0;
+    }
+    return this.pausedAt || 0;
+  }
 
   resume() {
     if (this.audioContext && this.audioContext.state === 'suspended') {
@@ -452,26 +472,43 @@ class AudioEngine {
 
   play() {
     this.resume();
-    // Guard: audioElement may not exist yet if play() is called before loadFile().
-    // This happens when VoidTab's overlay Play button is clicked without a track.
-    if (!this.audioElement) {
+    if (!this.audioBuffer) {
       console.warn('AudioEngine: No track loaded. Load a file before playing.');
       return;
     }
-    if (!this.audioElement.src) {
-      console.warn('AudioEngine: No track loaded. Load a file before playing.');
-      return;
+    
+    if (this.sourceNode) {
+        try { this.sourceNode.disconnect(); } catch (e) {}
     }
-    this.audioElement.play().catch(err => console.error('Audio playback error:', err));
+    
+    this.sourceNode = this.audioContext.createBufferSource();
+    this.sourceNode.buffer = this.audioBuffer;
+    this.sourceNode.loop = false;
+    
+    this.sourceNode.connect(this.analyser);
+    
+    this.sourceNode.onended = () => {
+        if (useAudioStore) useAudioStore.getState().setPlaying(false);
+        this.pausedAt = 0;
+    };
+
+    const offset = this.pausedAt || 0;
+    this.sourceNode.start(0, offset);
+    this.playbackStartTime = this.audioContext.currentTime - offset;
+    
     if (useAudioStore) useAudioStore.getState().setPlaying(true);
   }
 
   pause() {
-    if (!this.audioElement) return;
     if (this.synthActive) {
       this.stopSynth();
     } else {
-      this.audioElement.pause();
+        if (this.sourceNode) {
+            try { 
+                this.sourceNode.stop();
+                this.pausedAt = this.audioContext.currentTime - this.playbackStartTime;
+            } catch (e) {}
+        }
     }
     if (useAudioStore) useAudioStore.getState().setPlaying(false);
   }
@@ -620,6 +657,8 @@ class AudioEngine {
   // ── Telemetry loop: updates DNA, --music-energy CSS var, global temp ──
 
   startTelemetryLoop() {
+    let lastZustandUpdate = 0;
+
     const update = () => {
       if (!this.isInitialized || !useAudioStore) {
         setTimeout(update, 1000);
@@ -645,8 +684,6 @@ class AudioEngine {
         const presence = Math.min(1.0, presSum / (139 * 255) + 0.1);
         const air      = Math.min(1.0, airSum  / (372 * 255) + 0.05);
 
-        store.setMasteringDNA({ sub, mud, presence, air });
-
         const musicEnergy  = (subSum / 4 + airSum / 372) / 510;
         const bassEnergy   = subSum  / (4   * 255);
         const strikeEnergy = airSum  / (372 * 255);
@@ -655,18 +692,29 @@ class AudioEngine {
         document.documentElement.style.setProperty('--bass-energy', String(bassEnergy));
         document.documentElement.style.setProperty('--strike-energy', String(strikeEnergy));
 
-        // Calentamiento progresivo: 20 min = 1200 seg. A 20fps = 24000 frames. Incremento = 1/24000
         const targetHeat = Math.min(1.0, store.globalTemperature + (1 / 24000));
-        store.setGlobalTemperature(targetHeat);
+        
+        const now = performance.now();
+        if (now - lastZustandUpdate > 200) {
+          store.setMasteringDNA({ sub, mud, presence, air });
+          store.setGlobalTemperature(targetHeat);
+          lastZustandUpdate = now;
+        }
+
         document.documentElement.style.setProperty('--global-temp', String(targetHeat));
       } else {
         document.documentElement.style.setProperty('--music-energy', '0');
         document.documentElement.style.setProperty('--bass-energy', '0');
         document.documentElement.style.setProperty('--strike-energy', '0');
         
-        // Enfriamiento progresivo: 10 min = 600 seg. A 20fps = 12000 frames. Decremento = 1/12000
         const cooldownHeat = Math.max(0.0, store.globalTemperature - (1 / 12000));
-        store.setGlobalTemperature(cooldownHeat);
+        
+        const now = performance.now();
+        if (now - lastZustandUpdate > 200) {
+          store.setGlobalTemperature(cooldownHeat);
+          lastZustandUpdate = now;
+        }
+
         document.documentElement.style.setProperty('--global-temp', String(cooldownHeat));
       }
 

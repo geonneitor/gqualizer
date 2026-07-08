@@ -4,7 +4,6 @@ import { EffectComposer, Bloom } from '@react-three/postprocessing';
 import { useAudioStore } from '../../../store/useAudioStore';
 import { useEffect, useState } from 'react';
 import { getDeviceProfile, getQualityPreset } from '../../../audio/deviceProfiler';
-import SkyLayers from './SkyLayers';
 import { Environment } from '@react-three/drei';
 import { ChromaticAberration, Noise, Vignette } from '@react-three/postprocessing';
 import { BlendFunction } from 'postprocessing';
@@ -37,7 +36,8 @@ export default function VoidScene({ activeTab }) {
   const [qualityPreset, setQualityPreset] = useState({
     dpr:          [1, 1.5],
     bloomEnabled: true,
-    bloomIntensity: 1.5,
+    bloomIntensity: 0.8,
+    thermalQuality: 'high'
   });
 
   useEffect(() => {
@@ -51,49 +51,46 @@ export default function VoidScene({ activeTab }) {
             ? [1, 1.5]
             : [1, 1.25],
         bloomEnabled: preset.bloomEnabled,
-        // Low-end: reduce bloom intensity to ease fragment shader load
-        bloomIntensity: preset.thermalQuality === 'low' ? 0.6 : 1.5,
+        // Scale down bloom further, 1.5 was causing context lost alongside shaders
+        bloomIntensity: preset.thermalQuality === 'low' ? 0.2 : 0.8,
+        thermalQuality: preset.thermalQuality || 'high',
       });
     }).catch(() => {
       // Device profiling is best-effort; keep defaults on error.
     });
   }, []);
 
+  if (activeTab !== 'void' && !isZenMode) return null;
+
   return (
     <Canvas
-      camera={{ position: [0, 0, 8], fov: 60 }}
-      gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
       dpr={qualityPreset.dpr}
-      style={{ position: 'absolute', inset: 0, background: 'transparent' }}
-      frameloop={activeTab === 'void' || isZenMode ? 'always' : 'never'}
+      camera={{ position: [0, 0, 8], fov: 60 }}
+      gl={{ alpha: true, antialias: false }}
     >
-      <ambientLight intensity={0.2} />
-      <Environment preset="studio" />
-
-      <SkyLayers />
-
+      
+      <ZenTransition isZenMode={isZenMode} />
+      
       <OrbitControls
         enableZoom={false}
         enablePan={false}
-        autoRotate={true}
-        autoRotateSpeed={0.25}
-        rotateSpeed={0.2}
-        maxPolarAngle={Math.PI * 0.7}
-        minPolarAngle={Math.PI * 0.3}
+        autoRotate={!isZenMode}
+        autoRotateSpeed={0.4}
+        rotateSpeed={0.3}
+        maxPolarAngle={Math.PI * 0.75}
+        minPolarAngle={Math.PI * 0.25}
       />
-      <ZenTransition isZenMode={isZenMode} />
+
+
 
       {qualityPreset.bloomEnabled && (
-        <EffectComposer disableNormalPass multisampling={0}>
+        <EffectComposer disableNormalPass>
           <Bloom
-            intensity={qualityPreset.bloomIntensity * 1.5} // Boost bloom for plasma
-            luminanceThreshold={0.5}
-            luminanceSmoothing={0.9}
+            intensity={qualityPreset.bloomIntensity}
+            luminanceThreshold={0.3}
+            luminanceSmoothing={0.8}
             mipmapBlur
           />
-          <ChromaticAberration blendFunction={BlendFunction.NORMAL} offset={[0.002, 0.002]} />
-          <Noise opacity={0.02} />
-          <Vignette eskil={false} offset={0.1} darkness={1.1} />
         </EffectComposer>
       )}
     </Canvas>

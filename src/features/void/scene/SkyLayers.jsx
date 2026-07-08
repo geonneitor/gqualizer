@@ -116,16 +116,14 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-export default function SkyLayers() {
+export default function SkyLayers({ count = 12000 }) {
   const engine = getAudioEngineInstance();
   const groupRef = useRef();
   const materialRef = useRef();
 
-  const POINTS_COUNT = 12000;
-
   const { positions, randoms } = useMemo(() => {
-    return generateParticles(POINTS_COUNT);
-  }, []);
+    return generateParticles(count);
+  }, [count]);
 
   const uniforms = useMemo(() => ({
     uTime: { value: 0 },
@@ -171,13 +169,13 @@ export default function SkyLayers() {
         <bufferGeometry>
           <bufferAttribute
             attach="attributes-position"
-            count={POINTS_COUNT}
+            count={count}
             array={positions}
             itemSize={3}
           />
           <bufferAttribute
             attach="attributes-aRandom"
-            count={POINTS_COUNT}
+            count={count}
             array={randoms}
             itemSize={3}
           />
