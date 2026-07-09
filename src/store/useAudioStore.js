@@ -23,19 +23,21 @@ export const useAudioStore = create(
       currentFile: '',
       duration: 0,
       volume: 0.8,
-      deviceType: 'overear',
+      deviceType: 'unknown', // 'unknown' | 'overear' | 'inear_bt' | 'studio' | 'speaker'
+      isCalibrationModalOpen: false,
 
       // 10-Band EQ Gains (defaults to 0 dB)
       eqGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 
       // Mastering Knobs (GQUALIZE alchemy)
+      // Toned down aggressive defaults to avoid autotune/robot phase issues
       mastering: {
-        width: 0.5,
+        width: 0.0,    // Center/Mono compatible default
         warmth: 0.0,
         air: 0.0,
         subDrive: 0.0,
-        space: 0.15,
-        punch: 0.4,
+        space: 0.05,
+        punch: 0.2,
       },
 
       // Mastering DNA telemetry values (0.0 to 1.0)
@@ -86,6 +88,7 @@ export const useAudioStore = create(
       setFile: (fileName, duration) => set({ currentFile: fileName, duration, isPlaying: true }),
       setVolume: (volume) => set({ volume }),
       setDeviceType: (deviceType) => set({ deviceType }),
+      setCalibrationModalOpen: (isOpen) => set({ isCalibrationModalOpen: isOpen }),
 
       setTunerFeedback: (msg) => set({ tunerFeedback: msg }),
       setTunerState: (s) => set({ tunerState: s }),

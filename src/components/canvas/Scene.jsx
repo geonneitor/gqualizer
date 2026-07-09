@@ -3,7 +3,6 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { Environment, PerspectiveCamera, CameraControls } from '@react-three/drei';
 import { EffectComposer, Bloom, ChromaticAberration, Noise, Vignette } from '@react-three/postprocessing';
 import { BlendFunction } from 'postprocessing';
-import Audiolito from './Audiolito';
 
 // The Astronaut Drift: Slowly orbits and bobs the camera
 function AstronautCamera() {
@@ -62,8 +61,6 @@ export default function Scene() {
         <Suspense fallback={null}>
           <ArtEnvironment />
           <AstronautCamera />
-          
-          <Audiolito />
 
           {/* Post Processing for the Premium Look */}
           <EffectComposer disableNormalPass multisampling={0}>

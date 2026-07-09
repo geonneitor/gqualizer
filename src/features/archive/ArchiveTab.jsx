@@ -1,7 +1,7 @@
 import React from 'react';
 import { useAudioStore } from '../../store/useAudioStore';
 import { getAudioEngineInstance } from '../../audio/AudioEngine';
-import { Upload } from 'lucide-react';
+import { Upload, Info, Music, FolderDown, Zap } from 'lucide-react';
 
 export default function ArchiveTab() {
   const setFile = useAudioStore(s => s.setFile);
@@ -59,6 +59,42 @@ export default function ArchiveTab() {
           <span className="font-mono text-[8px] text-(--color-dim)/40 uppercase tracking-widest mt-6">
             Supported: WAV, MP3, FLAC
           </span>
+        </div>
+
+        {/* Onboarding & Instructions (Beta) */}
+        <div className="flex flex-col md:flex-row gap-4 mt-2">
+          {/* Instructions */}
+          <div className="flex-1 bg-white/5 rounded-lg p-5 border border-white/5 shadow-inner">
+            <h2 className="font-mono text-[10px] text-(--color-accent) uppercase tracking-widest mb-3 flex items-center gap-2">
+              <Info className="w-4 h-4" />
+              Gestión de Playlists (Beta)
+            </h2>
+            <ul className="space-y-3 font-body text-xs text-(--color-dim)/80 leading-relaxed">
+              <li className="flex items-start gap-2">
+                <FolderDown className="w-4 h-4 shrink-0 text-(--color-dim)/50 mt-0.5" />
+                <span>Por ahora, la forma más rápida de escuchar es arrastrando directamente los archivos a esta ventana (Drag & Drop).</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Music className="w-4 h-4 shrink-0 text-(--color-dim)/50 mt-0.5" />
+                <span>La IA aprenderá automáticamente de lo que escuches y guardará los perfiles de ecualización en tu Memoria Local.</span>
+              </li>
+            </ul>
+          </div>
+          
+          {/* V1 Roadmap Banner */}
+          <div className="flex-1 rounded-lg p-5 border border-(--color-tertiary)/30 bg-(--color-tertiary)/5 relative overflow-hidden shadow-inner">
+            <div className="absolute top-0 right-0 px-2 py-0.5 bg-(--color-tertiary)/80 text-black font-mono text-[8px] font-bold tracking-widest uppercase rounded-bl-lg">
+              Coming Soon V1
+            </div>
+            <h2 className="font-mono text-[10px] text-(--color-tertiary) uppercase tracking-widest mb-3 flex items-center gap-2">
+              <Zap className="w-4 h-4" />
+              Descarga Automática
+            </h2>
+            <p className="font-body text-[11px] text-(--color-dim)/80 leading-relaxed mt-2">
+              En la versión 1.0 (App Nativa Tauri), podrás <strong>pegar links de YouTube o Spotify</strong>. 
+              GQUALIZE descargará y organizará las playlists completas por ti, de forma automática y gratis usando tu CPU.
+            </p>
+          </div>
         </div>
 
       </div>

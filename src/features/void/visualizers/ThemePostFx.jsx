@@ -48,7 +48,7 @@ export default function ThemePostFx() {
       {/* Chromatic aberration overlay — soft tint that wraps the visualizer */}
       {chromatic > 0 && (
         <div
-          className="fixed inset-0 pointer-events-none z-15"
+          className="fixed inset-0 pointer-events-none z-15 hidden md:block"
           style={{
             filter: 'url(#theme-chromatic)',
             opacity: chromatic,

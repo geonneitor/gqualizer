@@ -5,7 +5,7 @@ export default function AppLogo() {
     <div className="mb-8 select-none">
       <div className="flex items-center gap-2 mb-2 justify-center md:justify-start">
         <div className="w-3 h-3 rounded-full bg-(--color-accent) shadow-[0_0_8px_var(--color-accent-glow)]"></div>
-        <h1 className="font-display text-xl text-white font-black tracking-tighter drop-shadow-[0_0_8px_var(--color-accent-glow)]">
+        <h1 className="font-acid text-2xl text-white font-black tracking-tighter drop-shadow-[0_0_8px_var(--color-accent-glow)]">
           GQUALIZE
         </h1>
       </div>

@@ -403,8 +403,8 @@ class AudioEngine {
       const c = this.audioContext.createDynamicsCompressor();
       c.threshold.value = -20;
       c.knee.value = 0;
-      c.ratio.value = 12;
-      c.attack.value = 0.005;
+      c.ratio.value = 4;
+      c.attack.value = 0.003;
       c.release.value = 0.1;
       this.limiterNode = c;
     }
@@ -499,6 +499,24 @@ class AudioEngine {
     if (useAudioStore) useAudioStore.getState().setPlaying(true);
   }
 
+  seek(time) {
+    if (!this.audioBuffer) return;
+    const isCurrentlyPlaying = useAudioStore ? useAudioStore.getState().isPlaying : false;
+    
+    // Stop current playback
+    if (this.sourceNode) {
+        try { this.sourceNode.stop(); } catch (e) {}
+    }
+    
+    // Clamp time
+    this.pausedAt = Math.max(0, Math.min(time, this.getDuration()));
+    
+    // If it was playing, restart from new position
+    if (isCurrentlyPlaying) {
+      this.play();
+    }
+  }
+
   pause() {
     if (this.synthActive) {
       this.stopSynth();
@@ -537,31 +555,47 @@ class AudioEngine {
   /**
    * Apply the 6-knob mastering recipe produced by the TUNER tab / AlchemyTab.
    * Maps each 0-1 knob to its effect on the DSP graph.
+   * Modifies the response curve dynamically based on selected playback hardware
+   * to avoid destructive phase cancellation on Bluetooth / small speakers.
    */
   applyMastering(params) {
     this.resume();
     if (!this.isInitialized) return;
     const now = this.audioContext.currentTime;
+    
+    // Read hardware profile to protect the mix
+    const store = useAudioStore ? useAudioStore.getState() : null;
+    const device = store ? store.deviceType : 'unknown';
 
-    // 1. Tube warmth (waveshaper amount 0..8 — k=26 era demasiado agresivo,
-    //    aplastaba samples cerca de ±1 y sonaba "roto" con warmth alto).
+    // Hardware-specific Safeguards
+    // Bluetooth In-Ears hate MS Widening (causes phase cancellation / "robot" sound)
+    const isBluetoothOrSmall = device === 'inear_bt' || device === 'speaker';
+    const isStudio = device === 'studio';
+
+    // 1. Tube warmth (waveshaper amount 0..8)
+    // Small speakers distort heavily with warmth.
     if (this.warmthNode) {
-      const k = params.warmth * 8;
+      let maxWarmth = isBluetoothOrSmall ? 4 : 8;
+      const k = params.warmth * maxWarmth;
       this.warmthNode.curve = this._getTubeCurve(k);
     }
 
-    // 2. MS Widener (width 0.5..2.0 — 0.5 = mono, 1.0 = original, 2.0 = ultra-wide)
+    // 2. MS Widener (width 0.5..2.0)
+    // Extremely dangerous for phase. We lock this near 1.0 (stereo-neutral) for BT/Phones.
     if (this.widthNode) {
-      const w = 0.5 + (params.width || 0.5) * 1.5;
+      let maxWidth = isBluetoothOrSmall ? 0.2 : (isStudio ? 1.0 : 1.5);
+      const w = 0.5 + (params.width || 0.0) * maxWidth;
       this.widthNode.gain.cancelScheduledValues(now);
       this.widthNode.gain.linearRampToValueAtTime(w, now + RAMP_TIME);
     }
 
     // 3. Air = high shelf (12kHz) + exciter drive in parallel
+    // "Air" adds sibilance which cheap Bluetooth codecs exaggerate into a "robot/tinny" sound.
     if (this.exciterMix) {
       const air = params.air || 0;
+      let maxAir = isBluetoothOrSmall ? 0.2 : 0.5;
       this.exciterMix.gain.cancelScheduledValues(now);
-      this.exciterMix.gain.linearRampToValueAtTime(air * 0.5, now + RAMP_TIME);
+      this.exciterMix.gain.linearRampToValueAtTime(air * maxAir, now + RAMP_TIME);
     }
 
     // 4. Punch (transient boost) — softens the limiter's threshold too

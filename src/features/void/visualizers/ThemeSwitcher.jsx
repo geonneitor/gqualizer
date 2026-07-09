@@ -126,7 +126,7 @@ function ThemePreview({ theme }) {
     }
   }, [theme.id]);
 
-  return <canvas ref={ref} width={64} height={40} className="block rounded-sm" />;
+  return <canvas ref={ref} width={64} height={40} className="block rounded-sm w-12 h-auto md:w-[64px]" />;
 }
 
 export default function ThemeSwitcher() {
@@ -139,9 +139,9 @@ export default function ThemeSwitcher() {
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 8 }}
       transition={{ duration: 0.5, delay: 0.3, ease: 'easeOut' }}
-      className="absolute bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 glass-l2 px-3 py-2 rounded-full"
+      className="absolute top-24 right-4 md:bottom-6 md:top-auto md:right-auto md:left-1/2 md:-translate-x-1/2 z-40 flex flex-col md:flex-row items-center gap-3 md:gap-2 glass-l2 px-2 py-3 md:px-3 md:py-2 rounded-[32px] md:rounded-full"
     >
-      <span className="font-mono text-[8px] text-(--color-dim)/60 uppercase tracking-widest pr-2 select-none">
+      <span className="hidden md:inline font-mono text-[8px] text-(--color-dim)/60 uppercase tracking-widest pr-2 select-none">
         Theme
       </span>
       {THEMES.map((t) => {

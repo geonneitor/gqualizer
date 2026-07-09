@@ -8,6 +8,7 @@ import { Environment } from '@react-three/drei';
 import { ChromaticAberration, Noise, Vignette } from '@react-three/postprocessing';
 import { BlendFunction } from 'postprocessing';
 
+
 function ZenTransition({ isZenMode }) {
   const { camera } = useThree();
   useFrame(() => {
@@ -35,9 +36,11 @@ export default function VoidScene({ activeTab }) {
   // D-02: device-adaptive quality preset (probed once on mount)
   const [qualityPreset, setQualityPreset] = useState({
     dpr:          [1, 1.5],
+    dpr:          [1, 1.5],
     bloomEnabled: true,
     bloomIntensity: 0.8,
-    thermalQuality: 'high'
+    thermalQuality: 'high',
+    skyLayersEnabled: true
   });
 
   useEffect(() => {
@@ -54,6 +57,7 @@ export default function VoidScene({ activeTab }) {
         // Scale down bloom further, 1.5 was causing context lost alongside shaders
         bloomIntensity: preset.thermalQuality === 'low' ? 0.2 : 0.8,
         thermalQuality: preset.thermalQuality || 'high',
+        skyLayersEnabled: preset.skyLayersEnabled
       });
     }).catch(() => {
       // Device profiling is best-effort; keep defaults on error.
@@ -80,7 +84,6 @@ export default function VoidScene({ activeTab }) {
         maxPolarAngle={Math.PI * 0.75}
         minPolarAngle={Math.PI * 0.25}
       />
-
 
 
       {qualityPreset.bloomEnabled && (

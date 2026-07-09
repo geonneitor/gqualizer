@@ -32,7 +32,7 @@ export default function HudPanel() {
         initial={{ opacity: 0, y: -8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, delay: 0.2 }}
-        className="absolute top-4 left-4 z-30 pointer-events-none font-mono text-[10px] uppercase tracking-[0.18em] text-white/40 leading-relaxed"
+        className="absolute top-4 left-4 z-30 pointer-events-none font-mono text-[10px] uppercase tracking-[0.18em] text-white/40 leading-relaxed hidden md:block"
       >
         <div className="text-white/70">VOID · STREAM LIVE</div>
         <div className="mt-1">temp&nbsp;&nbsp;{fmt(temperature)}</div>
@@ -48,7 +48,7 @@ export default function HudPanel() {
         initial={{ opacity: 0, y: -8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, delay: 0.4 }}
-        className="absolute top-4 right-4 z-30 pointer-events-none font-mono text-[10px] uppercase tracking-[0.18em] text-white/40 leading-relaxed text-right"
+        className="absolute top-4 right-4 z-30 pointer-events-none font-mono text-[10px] uppercase tracking-[0.18em] text-white/40 leading-relaxed text-right hidden md:block"
       >
         <div className="text-white/70">SESSIONS · {sessions}</div>
         {topGenres.length === 0 ? (

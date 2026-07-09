@@ -135,6 +135,13 @@ export function TunerTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentFile, tunerLearnFromUser]);
 
+  const [savedProfiles, setSavedProfiles] = useState([]);
+  useEffect(() => {
+    import('../../audio/vaultStorage').then(({ listMasteringProfiles }) => {
+      listMasteringProfiles().then(setSavedProfiles).catch(console.error);
+    });
+  }, [userProfile.totalSessions]); // Reload when session count changes
+
   const handleOptimize = async () => {
     if (!isPlaying || tunerState === 'analyzing') return;
     setTunerState('analyzing');
@@ -378,6 +385,25 @@ export function TunerTab() {
                         >
                           {genre} · {count}
                         </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {savedProfiles.length > 0 && (
+                  <div className="flex flex-col gap-2 mt-2 pt-4 border-t border-white/5">
+                    <span className="font-mono text-[8px] text-(--color-dim)/70 uppercase tracking-widest">
+                      Perfiles Aprendidos (Memoria Local)
+                    </span>
+                    <div className="flex flex-wrap gap-2 max-h-24 overflow-y-auto scrollbar-thin pb-2 pr-2">
+                      {savedProfiles.map(p => (
+                        <div 
+                          key={p.fingerprint} 
+                          className="px-2.5 py-1.5 rounded-md bg-white/5 border border-white/10 font-mono text-[9px] text-(--color-dim) truncate max-w-[180px] hover:text-white transition-colors cursor-default"
+                          title={`Score: ${p.quality}/100 • ${p.genre}`}
+                        >
+                          {p.fingerprint.split('_')[0] || p.fingerprint}
+                        </div>
                       ))}
                     </div>
                   </div>

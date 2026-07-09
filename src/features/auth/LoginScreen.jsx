@@ -183,7 +183,7 @@ export default function LoginScreen({ onLogin }) {
                         <Activity className="w-8 h-8 text-(--color-accent)" />
                     </motion.div>
                     
-                    <h1 className="text-6xl tracking-wide text-white font-display drop-shadow-[0_2px_10px_rgba(255,255,255,0.2)]">
+                    <h1 className="text-6xl tracking-wide text-white font-acid drop-shadow-[0_2px_10px_rgba(255,255,255,0.2)]">
                         Gqualize
                     </h1>
                     <div className="flex items-center gap-2">

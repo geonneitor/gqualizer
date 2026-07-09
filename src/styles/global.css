@@ -1,6 +1,16 @@
 @import './tokens.css';
 
+@font-face {
+  font-family: 'Roman Acid';
+  src: url('/fonts/roman_acid/ROMAA___.TTF') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
   body {
     @apply bg-background text-foreground overflow-hidden antialiased;
     margin: 0;
@@ -13,6 +23,10 @@
 }
 
 @layer utilities {
+  .font-acid {
+    font-family: var(--font-acid);
+  }
+
   .glow-cyan {
     filter: drop-shadow(0 0 10px rgba(123, 209, 250, 0.4));
   }
@@ -73,6 +87,12 @@
   pointer-events: none;
   z-index: 100;
   opacity: 0.15;
+}
+
+@media (max-width: 768px) {
+  .crt-overlay {
+    display: none; /* Huge performance save on mobile GPU */
+  }
 }
 
 /* Custom Webkit scrollbar for panels */

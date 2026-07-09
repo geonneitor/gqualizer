@@ -22,6 +22,7 @@ import { GlobalAICore } from './GlobalAICore';
 import { getActiveTheme } from '../../features/void/themes/themeRegistry';
 import { CrossDissolve } from '../../features/void/visualizers/ThemeSwitcher';
 import ThemePostFx from '../../features/void/visualizers/ThemePostFx';
+import DeviceCalibrationModal from '../ui/DeviceCalibrationModal';
 
 // Global Overheat Blobs Background Component (Isolated to prevent AppShell re-renders)
 function GlobalHeatBackground() {
@@ -100,6 +101,7 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
   const setVolume = useAudioStore(s => s.setVolume);
   const currentFile = useAudioStore(s => s.currentFile);
   const isZenMode = useAudioStore(s => s.isZenMode);
+  const setCalibrationModalOpen = useAudioStore(s => s.setCalibrationModalOpen);
   
   // Selector booleano: Solo re-renderiza AppShell cuando la temperatura CRUZA el 50%
   // Esto previene que el root layout se renderice 20 veces por segundo.
@@ -143,6 +145,44 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
     document.body.dataset.theme = activeVisualizerId;
   }, [activeVisualizerId]);
 
+  // Audio Progress & Media Session (Optimized via direct DOM manipulation)
+  const progressContainerRef = useRef(null);
+  const progressFillRef = useRef(null);
+  const progressThumbRef = useRef(null);
+
+  useEffect(() => {
+    const engine = getAudioEngineInstance();
+    let rafId;
+    
+    const updateProgress = () => {
+      const cur = engine.getCurrentTime();
+      const dur = engine.getDuration();
+      const ratio = dur > 0 ? cur / dur : 0;
+      
+      // Direct DOM manipulation saves 60 React re-renders per second!
+      if (progressFillRef.current) progressFillRef.current.style.width = `${ratio * 100}%`;
+      if (progressThumbRef.current) progressThumbRef.current.style.left = `calc(${ratio * 100}% - 8px)`;
+      
+      // Update media session position state
+      if ('mediaSession' in navigator && dur > 0 && isPlaying) {
+        try {
+          navigator.mediaSession.setPositionState({
+            duration: dur,
+            playbackRate: 1,
+            position: cur
+          });
+        } catch (e) {} // Ignore if not fully supported
+      }
+      
+      if (isPlaying) {
+        rafId = requestAnimationFrame(updateProgress);
+      }
+    };
+    
+    if (isPlaying) rafId = requestAnimationFrame(updateProgress);
+    else updateProgress(); // Update once when paused
+    return () => { if (rafId) cancelAnimationFrame(rafId); };
+  }, [isPlaying, currentFile]);
 
   const togglePlay = () => {
     const engine = getAudioEngineInstance();
@@ -150,6 +190,39 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
       engine.pause();
     } else {
       engine.play();
+    }
+  };
+
+  useEffect(() => {
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: currentFile ? currentFile.replace(/\.[^/.]+$/, "") : 'GQUALIZE Beta',
+        artist: 'Local Audio',
+      });
+      navigator.mediaSession.setActionHandler('play', togglePlay);
+      navigator.mediaSession.setActionHandler('pause', togglePlay);
+      navigator.mediaSession.setActionHandler('seekto', (details) => {
+        const engine = getAudioEngineInstance();
+        engine.seek(details.seekTime);
+        const dur = engine.getDuration();
+        const ratio = dur > 0 ? details.seekTime / dur : 0;
+        if (progressFillRef.current) progressFillRef.current.style.width = `${ratio * 100}%`;
+        if (progressThumbRef.current) progressThumbRef.current.style.left = `calc(${ratio * 100}% - 8px)`;
+      });
+    }
+  }, [currentFile, isPlaying]);
+
+  const handleSeek = (e) => {
+    if (!progressContainerRef.current) return;
+    const rect = progressContainerRef.current.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const ratio = Math.max(0, Math.min(1, x / rect.width));
+    const engine = getAudioEngineInstance();
+    const dur = engine.getDuration();
+    if (dur > 0) {
+      engine.seek(dur * ratio);
+      if (progressFillRef.current) progressFillRef.current.style.width = `${ratio * 100}%`;
+      if (progressThumbRef.current) progressThumbRef.current.style.left = `calc(${ratio * 100}% - 8px)`;
     }
   };
 
@@ -190,11 +263,11 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
         {!isZenMode && (
           <motion.nav 
             initial={{ y: -100 }} animate={{ y: 0 }} exit={{ y: -100 }} transition={{ duration: 0.4, ease: "easeInOut" }}
-            className="fixed top-4 left-4 right-4 h-14 z-50 flex justify-between items-center px-6 glass-l2 rounded-(--radius-md) shadow-[0_4px_30px_rgba(0,0,0,0.5)] transition-colors duration-1000"
+            className="fixed top-4 left-4 right-4 h-14 z-50 flex justify-between items-center px-6 glass-l2 rounded-full shadow-[0_4px_30px_rgba(0,0,0,0.5)] transition-colors duration-1000"
             style={{ transformOrigin: 'top center', willChange: 'transform' }}
           >
         <div className="flex items-center gap-6">
-          <div className="text-[10px] font-black tracking-[0.25em] text-(--color-accent) font-mono uppercase transition-colors duration-1000"
+          <div className="text-[12px] font-black tracking-[0.2em] text-(--color-accent) font-acid uppercase transition-colors duration-1000"
                style={{ color: isHot ? 'var(--theme-hot)' : '' }}>
             GQUALIZE
           </div>
@@ -222,7 +295,10 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
             {isPlaying ? <Pause className="w-4 h-4 fill-(--color-accent)" /> : <Play className="w-4 h-4 fill-(--color-accent)" />}
           </button>
           
-          <button className="p-2 rounded-full hover:bg-white/5 hover:text-white transition-all cursor-pointer">
+          <button 
+            onClick={() => setCalibrationModalOpen(true)}
+            className="p-2 rounded-full hover:bg-white/5 hover:text-white transition-all cursor-pointer"
+          >
             <SettingsIcon className="w-4 h-4" />
           </button>
           <button className="p-2 rounded-full hover:bg-white/5 hover:text-white transition-all cursor-pointer">
@@ -232,6 +308,7 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
             U
           </div>
         </div>
+
       </motion.nav>
         )}
       </AnimatePresence>
@@ -244,7 +321,7 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
           {!isZenMode && (
             <motion.aside 
               initial={{ x: -300 }} animate={{ x: 0 }} exit={{ x: -300 }} transition={{ duration: 0.4, ease: "easeInOut" }}
-              className="hidden md:flex fixed left-6 top-24 bottom-8 w-50 z-40 flex-col glass-l2 p-5 rounded-(--radius-md) transition-colors duration-1000"
+              className="hidden md:flex fixed left-6 top-24 bottom-8 w-50 z-40 flex-col glass-l2 p-5 rounded-[32px] transition-colors duration-1000"
               style={{ transformOrigin: 'left center', willChange: 'transform' }}
             >
           <div className="mb-6">
@@ -260,7 +337,7 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full group flex items-center gap-4 px-4 py-3 rounded-(--radius-md) transition-all duration-300 cursor-pointer ${
+                  className={`w-full group flex items-center gap-4 px-4 py-3 rounded-full transition-all duration-300 cursor-pointer ${
                     isActive
                       ? 'bg-white/5 font-bold shadow-inner'
                       : 'text-(--color-dim) hover:bg-white/5 hover:text-white'
@@ -279,7 +356,7 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
 
           <button 
             onClick={() => setActiveTab('archive')}
-            className="mt-auto py-3 glass-button rounded-(--radius-md) font-mono text-xs font-bold tracking-widest uppercase flex items-center justify-center gap-2 cursor-pointer transition-colors duration-1000"
+            className="mt-auto py-3 glass-button rounded-full font-mono text-xs font-bold tracking-widest uppercase flex items-center justify-center gap-2 cursor-pointer transition-colors duration-1000"
             style={{ color: isHot ? 'var(--theme-hot)' : 'var(--color-accent)' }}
           >
             LOAD_TRACK
@@ -386,7 +463,7 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
           {!isZenMode && (
             <motion.nav 
               initial={{ y: 150 }} animate={{ y: 0 }} exit={{ y: 150 }} transition={{ duration: 0.4, ease: "easeInOut" }}
-              className="md:hidden fixed bottom-4 left-4 right-4 h-16 z-50 flex justify-around items-center glass-l2 rounded-(--radius-xl) transition-all duration-1000"
+              className="md:hidden fixed bottom-4 left-4 right-4 h-16 z-50 flex justify-around items-center glass-l2 rounded-full transition-all duration-1000"
             >
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
@@ -395,7 +472,7 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center justify-center gap-1 px-3 py-1 rounded-(--radius-md) transition-all cursor-pointer ${
+                className={`flex flex-col items-center justify-center gap-1 px-3 py-1 rounded-full transition-all cursor-pointer ${
                   isActive 
                     ? 'font-bold' 
                     : 'text-(--color-dim) hover:text-white'
@@ -417,6 +494,41 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
         {/* Global Floating AI Core */}
         {activeTab !== 'tuner' && !isZenMode && <GlobalAICore activeTab={activeTab} />}
 
+      </div>
+      
+      {/* Modals */}
+      <DeviceCalibrationModal />
+
+      {/* Global Progress Bar (Scrubbable) at the absolute bottom */}
+      <div 
+        ref={progressContainerRef}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          handleSeek(e);
+        }}
+        onPointerMove={(e) => {
+          if (e.buttons === 1) handleSeek(e); // Scrubbing
+        }}
+        className="absolute bottom-0 left-0 right-0 h-1 md:h-1.5 cursor-pointer group z-50 overflow-visible"
+      >
+        <div className="w-full h-full bg-white/10 absolute inset-0"></div>
+        <div 
+          ref={progressFillRef}
+          className="h-full relative transition-colors duration-1000"
+          style={{ 
+            width: '0%', // Updated via direct DOM
+            backgroundColor: isHot ? 'var(--theme-hot)' : 'var(--color-accent)',
+            boxShadow: `0 0 10px ${isHot ? 'var(--theme-hot)' : 'var(--color-accent)'}`
+          }}
+        ></div>
+        <div 
+          ref={progressThumbRef}
+          className="absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white opacity-0 group-hover:opacity-100 transition-opacity z-10"
+          style={{ 
+            left: '-8px', // Updated via direct DOM
+            boxShadow: `0 0 12px ${isHot ? 'var(--theme-hot)' : 'var(--color-accent)'}`
+          }}
+        ></div>
       </div>
     </div>
   );
