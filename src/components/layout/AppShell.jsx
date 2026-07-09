@@ -149,6 +149,7 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
   const progressContainerRef = useRef(null);
   const progressFillRef = useRef(null);
   const progressThumbRef = useRef(null);
+  const isScrubbingRef = useRef(false);
 
   useEffect(() => {
     const engine = getAudioEngineInstance();
@@ -160,8 +161,10 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
       const ratio = dur > 0 ? cur / dur : 0;
       
       // Direct DOM manipulation saves 60 React re-renders per second!
-      if (progressFillRef.current) progressFillRef.current.style.width = `${ratio * 100}%`;
-      if (progressThumbRef.current) progressThumbRef.current.style.left = `calc(${ratio * 100}% - 8px)`;
+      if (!isScrubbingRef.current) {
+        if (progressFillRef.current) progressFillRef.current.style.width = `${ratio * 100}%`;
+        if (progressThumbRef.current) progressThumbRef.current.style.left = `calc(${ratio * 100}% - 8px)`;
+      }
       
       // Update media session position state
       if ('mediaSession' in navigator && dur > 0 && isPlaying) {
@@ -212,7 +215,16 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
     }
   }, [currentFile, isPlaying]);
 
-  const handleSeek = (e) => {
+  const handleSeekMove = (e) => {
+    if (!progressContainerRef.current) return;
+    const rect = progressContainerRef.current.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const ratio = Math.max(0, Math.min(1, x / rect.width));
+    if (progressFillRef.current) progressFillRef.current.style.width = `${ratio * 100}%`;
+    if (progressThumbRef.current) progressThumbRef.current.style.left = `calc(${ratio * 100}% - 8px)`;
+  };
+
+  const handleSeekCommit = (e) => {
     if (!progressContainerRef.current) return;
     const rect = progressContainerRef.current.getBoundingClientRect();
     const x = e.clientX - rect.left;
@@ -221,8 +233,6 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
     const dur = engine.getDuration();
     if (dur > 0) {
       engine.seek(dur * ratio);
-      if (progressFillRef.current) progressFillRef.current.style.width = `${ratio * 100}%`;
-      if (progressThumbRef.current) progressThumbRef.current.style.left = `calc(${ratio * 100}% - 8px)`;
     }
   };
 
@@ -497,17 +507,31 @@ export default function AppShell({ children, activeTab, setActiveTab }) {
       </div>
       
       {/* Modals */}
-      <DeviceCalibrationModal />
+      {/* DeviceCalibrationModal moved to TunerTab or settings */}
 
       {/* Global Progress Bar (Scrubbable) at the absolute bottom */}
       <div 
         ref={progressContainerRef}
         onPointerDown={(e) => {
+          isScrubbingRef.current = true;
           e.currentTarget.setPointerCapture(e.pointerId);
-          handleSeek(e);
+          handleSeekMove(e);
         }}
         onPointerMove={(e) => {
-          if (e.buttons === 1) handleSeek(e); // Scrubbing
+          if (isScrubbingRef.current) handleSeekMove(e);
+        }}
+        onPointerUp={(e) => {
+          if (isScrubbingRef.current) {
+             handleSeekCommit(e);
+             isScrubbingRef.current = false;
+             e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+        }}
+        onPointerCancel={(e) => {
+          if (isScrubbingRef.current) {
+             isScrubbingRef.current = false;
+             e.currentTarget.releasePointerCapture(e.pointerId);
+          }
         }}
         className="absolute bottom-0 left-0 right-0 h-1 md:h-1.5 cursor-pointer group z-50 overflow-visible"
       >

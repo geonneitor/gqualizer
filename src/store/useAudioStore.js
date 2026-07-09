@@ -23,7 +23,7 @@ export const useAudioStore = create(
       currentFile: '',
       duration: 0,
       volume: 0.8,
-      deviceType: 'unknown', // 'unknown' | 'overear' | 'inear_bt' | 'studio' | 'speaker'
+      deviceType: 'studio', // 'unknown' | 'overear' | 'inear_bt' | 'studio' | 'speaker'
       isCalibrationModalOpen: false,
 
       // 10-Band EQ Gains (defaults to 0 dB)

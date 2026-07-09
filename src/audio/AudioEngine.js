@@ -8,7 +8,7 @@ import { useAudioStore } from '../store/useAudioStore';
 import limiterUrl from '/limiter-processor.js?url';
 
 const RAMP_TIME     = 0.05;   // 50ms — fast enough for live knob drags
-const HEADROOM      = 0.85;   // 15% safety margin to avoid distortion
+const HEADROOM      = 0.98;   // 2% safety margin to maximize volume
 const IR_DURATION   = 0.8;    // Room impulse response decay (seconds)
 const IR_DECAY      = 2.5;
 
@@ -130,13 +130,9 @@ class AudioEngine {
 
       // 10-band EQ
       this.eqFilters = [];
-      // Orden no monotónico + Q mixto (orig audioContext.js:526-527).
-      // Las dos últimas bandas (8000, 3500) tienen Q=1.0 para cortes quirúrgicos
-      // en zonas donde la voz humana tiene fundamental y formantes.
-      // Frequencies alineadas con la UI (SpectraTab.jsx) y monotónicas → no más artefactos de fase.
-      // Q=1.0 = ~1 octava de ancho, estándar para un graphic EQ de 10 bandas con separación de 1 octava.
-      const frequencies = [31,  62,  125, 250, 500, 1000, 2000, 4000, 8000, 16000];
-      const qValues     = [1.0, 1.0, 1.0, 1.0, 1.0,  1.0,  1.0,  1.0,  1.0,   1.0];
+      // Frecuencias originales quirúrgicas (no monotónicas) para máxima precisión
+      const frequencies = [60, 150, 400, 1000, 2500, 6500, 12000, 16000, 8000, 3500];
+      const qValues     = [0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 1.0, 1.0];
       let prevFilter = null;
       frequencies.forEach((freq, idx) => {
         const filter = this.audioContext.createBiquadFilter();
@@ -403,7 +399,7 @@ class AudioEngine {
       const c = this.audioContext.createDynamicsCompressor();
       c.threshold.value = -20;
       c.knee.value = 0;
-      c.ratio.value = 4;
+      c.ratio.value = 2;
       c.attack.value = 0.003;
       c.release.value = 0.1;
       this.limiterNode = c;
@@ -478,6 +474,7 @@ class AudioEngine {
     }
     
     if (this.sourceNode) {
+        this.sourceNode.onended = null;
         try { this.sourceNode.disconnect(); } catch (e) {}
     }
     
@@ -496,7 +493,13 @@ class AudioEngine {
     this.sourceNode.start(0, offset);
     this.playbackStartTime = this.audioContext.currentTime - offset;
     
-    if (useAudioStore) useAudioStore.getState().setPlaying(true);
+    if (useAudioStore) {
+        const store = useAudioStore.getState();
+        store.setPlaying(true);
+        // Sincronizar volumen y estado de Alchemy para la nueva pista
+        this.setMasterVolume(store.volume);
+        this.applyMastering(store.mastering);
+    }
   }
 
   seek(time) {
@@ -505,6 +508,7 @@ class AudioEngine {
     
     // Stop current playback
     if (this.sourceNode) {
+        this.sourceNode.onended = null;
         try { this.sourceNode.stop(); } catch (e) {}
     }
     
@@ -523,6 +527,7 @@ class AudioEngine {
     } else {
         if (this.sourceNode) {
             try { 
+                this.sourceNode.onended = null;
                 this.sourceNode.stop();
                 this.pausedAt = this.audioContext.currentTime - this.playbackStartTime;
             } catch (e) {}
@@ -552,53 +557,34 @@ class AudioEngine {
     }
   }
 
-  /**
-   * Apply the 6-knob mastering recipe produced by the TUNER tab / AlchemyTab.
-   * Maps each 0-1 knob to its effect on the DSP graph.
-   * Modifies the response curve dynamically based on selected playback hardware
-   * to avoid destructive phase cancellation on Bluetooth / small speakers.
-   */
   applyMastering(params) {
     this.resume();
     if (!this.isInitialized) return;
     const now = this.audioContext.currentTime;
     
-    // Read hardware profile to protect the mix
-    const store = useAudioStore ? useAudioStore.getState() : null;
-    const device = store ? store.deviceType : 'unknown';
-
-    // Hardware-specific Safeguards
-    // Bluetooth In-Ears hate MS Widening (causes phase cancellation / "robot" sound)
-    const isBluetoothOrSmall = device === 'inear_bt' || device === 'speaker';
-    const isStudio = device === 'studio';
+    // Removemos safeguards agresivos para devolver control total al usuario.
 
     // 1. Tube warmth (waveshaper amount 0..8)
-    // Small speakers distort heavily with warmth.
     if (this.warmthNode) {
-      let maxWarmth = isBluetoothOrSmall ? 4 : 8;
-      const k = params.warmth * maxWarmth;
+      const k = params.warmth * 8; // Max warmth
       this.warmthNode.curve = this._getTubeCurve(k);
     }
 
     // 2. MS Widener (width 0.5..2.0)
-    // Extremely dangerous for phase. We lock this near 1.0 (stereo-neutral) for BT/Phones.
     if (this.widthNode) {
-      let maxWidth = isBluetoothOrSmall ? 0.2 : (isStudio ? 1.0 : 1.5);
-      const w = 0.5 + (params.width || 0.0) * maxWidth;
+      const w = 0.5 + (params.width || 0.0) * 1.5; // Max width up to 2.0
       this.widthNode.gain.cancelScheduledValues(now);
       this.widthNode.gain.linearRampToValueAtTime(w, now + RAMP_TIME);
     }
 
     // 3. Air = high shelf (12kHz) + exciter drive in parallel
-    // "Air" adds sibilance which cheap Bluetooth codecs exaggerate into a "robot/tinny" sound.
     if (this.exciterMix) {
       const air = params.air || 0;
-      let maxAir = isBluetoothOrSmall ? 0.2 : 0.5;
       this.exciterMix.gain.cancelScheduledValues(now);
-      this.exciterMix.gain.linearRampToValueAtTime(air * maxAir, now + RAMP_TIME);
+      this.exciterMix.gain.linearRampToValueAtTime(air * 0.5, now + RAMP_TIME); // Full exciter limit 0.5
     }
 
-    // 4. Punch (transient boost) — softens the limiter's threshold too
+    // 4. Punch (transient boost)
     if (this.punchNode) {
       const g = 1.0 + (params.punch || 0) * 0.25;
       this.punchNode.gain.cancelScheduledValues(now);
@@ -618,6 +604,52 @@ class AudioEngine {
       this.subDriveMix.gain.cancelScheduledValues(now);
       this.subDriveMix.gain.linearRampToValueAtTime(wet, now + RAMP_TIME);
     }
+  }
+
+  // ── Granular Controls Restored ──
+  
+  setStereoWidth(value) {
+    if (!this.widthNode) return;
+    const now = this.audioContext.currentTime;
+    this.widthNode.gain.cancelScheduledValues(now);
+    this.widthNode.gain.linearRampToValueAtTime(0.5 + value * 1.5, now + RAMP_TIME);
+  }
+
+  setWarmth(amount) {
+    if (!this.warmthNode) return;
+    this.warmthNode.curve = this._getTubeCurve(amount * 8);
+  }
+
+  setExciterAmount(amount) {
+    if (!this.exciterMix) return;
+    this.exciterMix.gain.setTargetAtTime(amount * 0.5, this.audioContext.currentTime, 0.1);
+  }
+
+  setRoomAmount(amount) {
+    if (!this.convolverMix) return;
+    this.convolverMix.gain.setTargetAtTime(amount * 0.3, this.audioContext.currentTime, 0.1);
+  }
+
+  setSubDrive(amount) {
+    if (!this.subDriveMix) return;
+    const now = this.audioContext.currentTime;
+    this.subDriveMix.gain.cancelScheduledValues(now);
+    this.subDriveMix.gain.linearRampToValueAtTime(amount * 0.4, now + RAMP_TIME);
+  }
+
+  setPunch(amount) {
+    if (!this.punchNode) return;
+    const now = this.audioContext.currentTime;
+    this.punchNode.gain.cancelScheduledValues(now);
+    this.punchNode.gain.linearRampToValueAtTime(1.0 + (amount * 0.25), now + RAMP_TIME);
+  }
+
+  setSpatialPosition(x, y, z) {
+    if (!this.panner) return;
+    const t = this.audioContext.currentTime;
+    this.panner.positionX.setTargetAtTime(x, t, 0.1);
+    this.panner.positionY.setTargetAtTime(y, t, 0.1);
+    this.panner.positionZ.setTargetAtTime(z, t, 0.1);
   }
 
   setABRatio(ratio) {
