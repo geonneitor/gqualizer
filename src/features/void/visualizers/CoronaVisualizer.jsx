@@ -313,7 +313,8 @@ export default function CoronaVisualizer({ isActiveTab }) {
           pupilRef.current.style.transform = `translate3d(${floatX}px, ${floatY}px, 0) scale(${coreScale}, ${coreScale * scaleY})`;
           
           const pupBrightness = (0.7 + bass * 0.8) * blinkDim;
-          pupilRef.current.style.filter = `brightness(${pupBrightness}) contrast(${contrast}) saturate(${saturate}) hue-rotate(${hueShift}deg) drop-shadow(0 0 ${bass * 20}px rgba(255, 0, 0, 0.2))`;
+          // REMOVED drop-shadow to save GPU (it's fatal on low-end devices when animated every frame)
+          pupilRef.current.style.filter = `brightness(${pupBrightness}) contrast(${contrast}) saturate(${saturate}) hue-rotate(${hueShift}deg)`;
         }
 
         // Gas Layer Transform
@@ -352,45 +353,60 @@ export default function CoronaVisualizer({ isActiveTab }) {
       
       <div className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none mix-blend-screen">
         
-        {/* Core Nebula (Layer 1) - Faded borders using intersect mask */}
-        <div className="absolute w-[100vmin] h-[100vmin] md:w-[80vmin] md:h-[80vmin] pointer-events-none mix-blend-lighten">
+        {/* Core Nebula (Layer 1) - Static masks on parent wrapper for GPU performance */}
+        <div 
+          className="absolute w-[100vmin] h-[100vmin] md:w-[80vmin] md:h-[80vmin] pointer-events-none mix-blend-lighten"
+          style={{
+            maskImage: 'radial-gradient(ellipse at center, transparent 10%, rgba(0,0,0,0.4) 20%, black 35%, black 100%), linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%), linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%)',
+            maskComposite: 'intersect',
+            WebkitMaskImage: 'radial-gradient(ellipse at center, transparent 10%, rgba(0,0,0,0.4) 20%, black 35%, black 100%), linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%), linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%)',
+            WebkitMaskComposite: 'source-in'
+          }}
+        >
           <div 
             ref={bgRef}
-            className="w-full h-full bg-center bg-cover bg-no-repeat transition-transform duration-75 ease-out rounded-full origin-center"
+            className="w-full h-full bg-center bg-cover bg-no-repeat rounded-full origin-center"
             style={{ 
               backgroundImage: 'url(/nebulosa.jpg)',
-              maskImage: 'radial-gradient(ellipse at center, transparent 10%, rgba(0,0,0,0.4) 20%, black 35%, black 100%), linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%), linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%)',
-              maskComposite: 'intersect',
-              WebkitMaskImage: 'radial-gradient(ellipse at center, transparent 10%, rgba(0,0,0,0.4) 20%, black 35%, black 100%), linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%), linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%)',
-              WebkitMaskComposite: 'source-in'
+              willChange: 'transform, filter'
             }}
           />
         </div>
 
-        {/* The Pupil (Layer 1.5) - Tiny mask to isolate center, avoids border crop inherently */}
-        <div className="absolute w-[100vmin] h-[100vmin] md:w-[80vmin] md:h-[80vmin] pointer-events-none mix-blend-screen">
+        {/* The Pupil (Layer 1.5) - Tiny mask to isolate center */}
+        <div 
+          className="absolute w-[100vmin] h-[100vmin] md:w-[80vmin] md:h-[80vmin] pointer-events-none mix-blend-screen"
+          style={{
+            maskImage: 'radial-gradient(ellipse at center, black 8%, rgba(0,0,0,0.5) 15%, transparent 25%)',
+            WebkitMaskImage: 'radial-gradient(ellipse at center, black 8%, rgba(0,0,0,0.5) 15%, transparent 25%)'
+          }}
+        >
           <div 
             ref={pupilRef}
-            className="w-full h-full bg-center bg-cover bg-no-repeat transition-transform duration-75 ease-out rounded-full origin-center"
+            className="w-full h-full bg-center bg-cover bg-no-repeat rounded-full origin-center"
             style={{ 
               backgroundImage: 'url(/nebulosa.jpg)',
-              maskImage: 'radial-gradient(ellipse at center, black 8%, rgba(0,0,0,0.5) 15%, transparent 25%)',
-              WebkitMaskImage: 'radial-gradient(ellipse at center, black 8%, rgba(0,0,0,0.5) 15%, transparent 25%)'
+              willChange: 'transform, filter'
             }}
           />
         </div>
 
         {/* Ethereal Gas (Layer 2) - Faded borders using intersect mask */}
-        <div className="absolute w-[115vmin] h-[115vmin] md:w-[95vmin] md:h-[95vmin] opacity-50 mix-blend-screen pointer-events-none">
+        <div 
+          className="absolute w-[115vmin] h-[115vmin] md:w-[95vmin] md:h-[95vmin] opacity-50 mix-blend-screen pointer-events-none"
+          style={{
+            maskImage: 'radial-gradient(ellipse at center, transparent 20%, rgba(0,0,0,0.8) 40%, rgba(0,0,0,0.4) 100%), linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%), linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%)',
+            maskComposite: 'intersect',
+            WebkitMaskImage: 'radial-gradient(ellipse at center, transparent 20%, rgba(0,0,0,0.8) 40%, rgba(0,0,0,0.4) 100%), linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%), linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%)',
+            WebkitMaskComposite: 'source-in'
+          }}
+        >
           <div 
             ref={gasRef}
             className="w-full h-full bg-center bg-cover bg-no-repeat rounded-full origin-center"
             style={{ 
               backgroundImage: 'url(/nebulosa.jpg)',
-              maskImage: 'radial-gradient(ellipse at center, transparent 20%, rgba(0,0,0,0.8) 40%, rgba(0,0,0,0.4) 100%), linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%), linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%)',
-              maskComposite: 'intersect',
-              WebkitMaskImage: 'radial-gradient(ellipse at center, transparent 20%, rgba(0,0,0,0.8) 40%, rgba(0,0,0,0.4) 100%), linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%), linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%)',
-              WebkitMaskComposite: 'source-in'
+              willChange: 'transform, filter'
             }}
           />
         </div>
