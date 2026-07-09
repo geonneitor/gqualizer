@@ -9,8 +9,8 @@ function makeBrush(size) {
   const ctx = c.getContext('2d');
   const g = ctx.createRadialGradient(size, size, 0, size, size, size);
   g.addColorStop(0,    'rgba(255,255,255,1)');
-  g.addColorStop(0.35, 'rgba(255,255,255,0.55)');
-  g.addColorStop(0.7,  'rgba(255,255,255,0.15)');
+  g.addColorStop(0.35, 'rgba(255,255,255,0.65)');
+  g.addColorStop(0.7,  'rgba(255,255,255,0.25)');
   g.addColorStop(1,    'rgba(255,255,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size * 2, size * 2);
@@ -41,28 +41,18 @@ function starColorAlpha(energy, alpha) {
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
-/**
- * ThermalVisualizer — "heating the interface" design.
- *
- * Design philosophy:
- *   - 24 orbs orbit in 3 concentric bands (inner / mid / outer) via Spirograph paths.
- *   - Physics: radial spring keeps each orb near its assigned orbit radius.
- *   - FG orb glow is intentionally extremely soft so the particles do not feel 
- *     "disconnected" from the background thermal map.
- *   - The BG heatmap (JET colormap) is the primary temperature indicator:
- *     heat deposits accumulate heavily as the session warms, and fade slowly as it cools.
- *   - Progressive: heatmap starts black, slowly picks up blue → cyan → yellow →
- *     orange → white over the session lifetime, driven strongly by globalTemperature.
- */
 export default function ThermalVisualizer() {
   const bgRef   = useRef(null);
   const fgRef   = useRef(null);
   const wrapRef = useRef(null);
+  const scanlineRef = useRef(null);
   const rafRef  = useRef();
+  
   const targetM = useRef({ x: 0, y: 0 });
   const smoothM = useRef({ x: 0, y: 0 });
+  const smoothZ = useRef(0);
 
-  // Mouse tracking (only inside this element)
+  // Mouse tracking
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -85,13 +75,13 @@ export default function ThermalVisualizer() {
   useEffect(() => {
     const bg = bgRef.current, fg = fgRef.current;
     if (!bg || !fg) return;
-    const bgCtx = bg.getContext('2d');
+    const bgCtx = bg.getContext('2d', { alpha: false }); // Opaque for speed
     const fgCtx = fg.getContext('2d');
     const engine = getAudioEngineInstance();
 
     const resize = () => {
       const p = bg.parentElement;
-      // BG at half res — no visual loss after SVG blur, saves 75% pixel work
+      // Downsampling for performance + natural fluid smoothing
       bg.width  = Math.floor(p.clientWidth  / 2);
       bg.height = Math.floor(p.clientHeight / 2);
       fg.width  = p.clientWidth;
@@ -102,19 +92,17 @@ export default function ThermalVisualizer() {
     resize();
     window.addEventListener('resize', resize);
 
-    // ── Particle pool — 24 orbs in 3 intersecting Spirograph bands ─────────
     const N  = 24;
     const px     = new Float32Array(N);
     const py     = new Float32Array(N);
     const vx     = new Float32Array(N);
     const vy     = new Float32Array(N);
-    const t_arr  = new Float32Array(N);   // Spirograph angle parameter (t)
-    const br     = new Float32Array(N);   // Base visual radius
-    const fi     = new Uint8Array(N);     // Audio freq bin index
-    const bandId = new Uint8Array(N);     // Which spirograph band (0, 1, 2)
-    const oDir   = new Int8Array(N);      // +1 CW, -1 CCW
+    const t_arr  = new Float32Array(N);   
+    const br     = new Float32Array(N);   
+    const fi     = new Uint8Array(N);     
+    const bandId = new Uint8Array(N);     
+    const oDir   = new Int8Array(N);      
 
-    // Spirograph parameters for 3 intersecting bands (Hypotrochoids)
     const BAND_R = [0.32, 0.28, 0.40];
     const BAND_r = [0.12, 0.16, 0.08];
     const BAND_d = [0.18, 0.14, 0.22];
@@ -133,41 +121,78 @@ export default function ThermalVisualizer() {
     }
 
     const draw = () => {
-      // Smooth mouse → perspective tilt
-      smoothM.current.x += (targetM.current.x - smoothM.current.x) * 0.055;
-      smoothM.current.y += (targetM.current.y - smoothM.current.y) * 0.055;
-      if (wrapRef.current) {
-        wrapRef.current.style.transform =
-          `perspective(1100px) rotateX(${smoothM.current.y * -7}deg) rotateY(${smoothM.current.x * 7}deg) scale(1.09)`;
-      }
-
       const isPlaying  = useAudioStore.getState().isPlaying;
       const globalTemp = useAudioStore.getState().globalTemperature;
       const { freq }   = engine.getAnalyserData();
       const cx = bg.width / 2, cy = bg.height / 2;
       const shortSide  = Math.min(bg.width, bg.height);
 
-      const activeBand = Math.floor(performance.now() / 20000) % 3;
+      let sub = 0;
+      let mud = 0;
+      let air = 0;
+      let totalEnergy = 0;
 
-      const bassEnergy = freq?.length > 0
-        ? (freq[0] + freq[1] + freq[2] + freq[3]) / (4 * 255) : 0;
+      if (isPlaying && freq?.length) {
+        sub = (freq[0] + freq[1] + freq[2] + freq[3]) / (4 * 255);
+        for(let k=10; k<25; k++) mud += freq[k];
+        mud /= (15 * 255);
+        for(let k=40; k<60; k++) air += freq[k];
+        air /= (20 * 255);
+        for(let k=0; k<32; k++) totalEnergy += freq[k];
+      }
 
-      // ── BG thermal fade ──────────────────────────────────────────────────
-      // Fade heavily scales down as temperature rises, so the heatmap retains heat!
-      const baseFade = isPlaying ? 0.0035 : (0.018 - globalTemp * 0.016);
-      const fadeRate  = isPlaying ? baseFade * Math.max(0.005, 1.0 - globalTemp * 0.98) : baseFade;
-      bgCtx.fillStyle = `rgba(0,0,0,${Math.max(0.0004, fadeRate)})`;
+      const isSilent = isPlaying && totalEnergy < 10;
+
+      // ── Paralaje Suave (Cero Rebote Z) ──
+      smoothM.current.x += (targetM.current.x - smoothM.current.x) * 0.055;
+      smoothM.current.y += (targetM.current.y - smoothM.current.y) * 0.055;
+      
+      if (wrapRef.current) {
+        wrapRef.current.style.transform =
+          `perspective(1100px) rotateX(${smoothM.current.y * -15}deg) rotateY(${smoothM.current.x * 15}deg) scale(1.09)`;
+      }
+
+      // ── Scanlines Dinámicas ──
+      if (scanlineRef.current) {
+        scanlineRef.current.style.opacity = 0.05 + mud * 0.5;
+      }
+
+      // ── BG thermal fade (Acumulación y Ghosting Extremo) ──
+      let fadeRate = isPlaying ? 0.0035 : (0.018 - globalTemp * 0.016);
+      
+      // Burn-in effect when Sub is huge
+      if (isPlaying && sub > 0.9) {
+        fadeRate = 0.0001; 
+      }
+      // Instant freeze/collapse on silence
+      if (isSilent) {
+        fadeRate = 0.25; 
+      }
+      
+      bgCtx.fillStyle = `rgba(0,0,0,${fadeRate})`;
       bgCtx.fillRect(0, 0, bg.width, bg.height);
       fgCtx.clearRect(0, 0, fg.width, fg.height);
 
-      // Central core heat deposit
-      const coreHeatR = 38 + bassEnergy * 18 + globalTemp * 30;
+      // ── Sensor Dañado (Píxeles muertos por AIR) ──
+      if (isPlaying && air > 0.5 && Math.random() > 0.7) {
+        const numDead = Math.floor(Math.random() * 8) + 3;
+        bgCtx.fillStyle = 'rgba(255, 255, 255, 1.0)';
+        for (let k = 0; k < numDead; k++) {
+          bgCtx.fillRect(Math.random() * bg.width, Math.random() * bg.height, 4, 4);
+        }
+      }
+
+      // Reducido para que la mancha central no sea tan monstruosa y no pulse violentamente
+      const coreHeatR = 25 + sub * 10 + globalTemp * 15;
       const coreBrush = getBrush(coreHeatR);
-      bgCtx.globalAlpha = 0.012 + globalTemp * 0.25;
+      // Alpha drásticamente reducido para que tarde más en "calentar"
+      bgCtx.globalAlpha = 0.005 + globalTemp * 0.08;
       bgCtx.drawImage(coreBrush, cx - coreHeatR, cy - coreHeatR, coreHeatR * 2, coreHeatR * 2);
       bgCtx.globalAlpha = 1.0;
 
-      // ── Physics: Spirograph Paths ───────────────────────
+      const activeBand = Math.floor(performance.now() / 20000) % 3;
+
+      // ── Physics: Spirograph Paths & Caos ──
       for (let i = 0; i < N; i++) {
         const e = freq?.length > fi[i] ? freq[fi[i]] / 255 : 0;
         const b = bandId[i];
@@ -188,6 +213,11 @@ export default function ThermalVisualizer() {
         vx[i] += (targetX - px[i]) * tension;
         vy[i] += (targetY - py[i]) * tension;
 
+        // Viento Térmico (Convección) - Frecuencias medias empujan hacia arriba
+        if (isPlaying && mud > 0.3) {
+          vy[i] -= mud * 0.8;
+        }
+
         if (isPlaying && e > 0.4) {
           const dxC = px[i] - cx, dyC = py[i] - cy;
           const distC = Math.max(1, Math.hypot(dxC, dyC));
@@ -207,7 +237,7 @@ export default function ThermalVisualizer() {
         t_arr[i] += spd * oDir[i];
       }
 
-      // ── Elastic collisions ────────────────────────────────────────────────
+      // ── Elastic collisions & Shockwaves (Física de Caos) ──
       for (let i = 0; i < N; i++) {
         const isActiveI = bandId[i] === activeBand;
         for (let j = i + 1; j < N; j++) {
@@ -229,38 +259,42 @@ export default function ThermalVisualizer() {
               bgCtx.globalAlpha = 0.05 + globalTemp * 0.3;
               bgCtx.drawImage(BRUSHES[1], spx - 25, spy - 25, 50, 50);
               bgCtx.globalAlpha = 1;
+
+              // Ondas de choque repulsivas a vecinos si el golpe es fuerte
+              if (sub > 0.6) {
+                for(let k = 0; k < N; k++) {
+                  if (k !== i && k !== j) {
+                    const dkX = px[k] - spx;
+                    const dkY = py[k] - spy;
+                    const dk2 = dkX*dkX + dkY*dkY;
+                    if (dk2 < 8000) { 
+                      const force = 30.0 / Math.max(10, dk2);
+                      vx[k] += dkX * force * sub;
+                      vy[k] += dkY * force * sub;
+                    }
+                  }
+                }
+              }
             }
           }
         }
       }
 
-      // ── Render pass ──────────────────────────────────────────────────────
+      // ── Render pass ──
       const scaleX = fg.width  / bg.width;
       const scaleY = fg.height / bg.height;
-
       const tempVis = 0.06 + globalTemp * 0.52;
-
-      // Central plasma core (drawn softly on FG)
-      const coreRadius = (4.0 + bassEnergy * 7 + globalTemp * 5) * 1.5 * scaleX;
+      const coreRadius = (4.0 + sub * 7 + globalTemp * 5) * 1.5 * scaleX;
 
       fgCtx.beginPath();
-      fgCtx.fillStyle = starColorAlpha(bassEnergy, 0.002 * tempVis);
+      fgCtx.fillStyle = starColorAlpha(sub, 0.002 * tempVis);
       fgCtx.arc(cx * scaleX, cy * scaleY, coreRadius * 3.0, 0, Math.PI * 2);
-      fgCtx.fill();
-
-      fgCtx.beginPath();
-      fgCtx.fillStyle = starColorAlpha(bassEnergy, 0.01 * tempVis);
-      fgCtx.arc(cx * scaleX, cy * scaleY, coreRadius * 1.7, 0, Math.PI * 2);
-      fgCtx.fill();
-
-      fgCtx.beginPath();
-      fgCtx.fillStyle = starColorAlpha(bassEnergy, 0.04 * tempVis);
-      fgCtx.arc(cx * scaleX, cy * scaleY, coreRadius * 1.0, 0, Math.PI * 2);
       fgCtx.fill();
 
       for (let i = 0; i < N; i++) {
         const e  = freq?.length > fi[i] ? freq[fi[i]] / 255 : 0;
-        const r  = (br[i] + e * 8.0) * 0.60;
+        // Orbes más pequeños
+        const r  = (br[i] + e * 8.0) * 0.55; 
         const isActive = bandId[i] === activeBand;
 
         const fx = px[i] * scaleX;
@@ -268,24 +302,21 @@ export default function ThermalVisualizer() {
         const fr = r * scaleX * 1.15;
 
         if (isActive) {
-          // ACTIVE ORBS: Massive heatmap deposit to create real temperature feel
-          const heatR = r * (4.0 + globalTemp * 4.0);
+          const heatR = r * (4.0 + globalTemp * 3.0); // Gotas más controladas
           const brush = getBrush(heatR);
-          const depAlpha = Math.min(0.6, 0.01 + globalTemp * 0.08 + e * (0.05 + globalTemp * 0.3));
+          // Reducimos la velocidad de calentamiento por depósito
+          const depAlpha = Math.min(0.8, 0.005 + globalTemp * 0.05 + e * (0.03 + globalTemp * 0.1));
           
           bgCtx.globalAlpha = depAlpha;
           bgCtx.drawImage(brush, px[i] - heatR, py[i] - heatR, heatR * 2, heatR * 2);
           bgCtx.globalAlpha = 1;
 
-          // FG nucleus — extremely soft so it blends into the background
           fgCtx.beginPath();
-          fgCtx.fillStyle = starColorAlpha(e, 0.03 * tempVis); // Much dimmer than before
+          fgCtx.fillStyle = starColorAlpha(e, 0.05 * tempVis); 
           fgCtx.arc(fx, fy, fr * 0.6, 0, Math.PI * 2); 
           fgCtx.fill();
         } else {
-          // INACTIVE ORBS: heavily twinkling, no sharp edges
           const twinkle = 0.05 + e * 0.5;
-          
           fgCtx.shadowBlur = fr * 2.5;
           fgCtx.shadowColor = starColorAlpha(e, twinkle);
           
@@ -309,18 +340,18 @@ export default function ThermalVisualizer() {
   }, []);
 
   return (
-    <div ref={wrapRef} className="absolute inset-0 w-full h-full overflow-hidden">
+    <div ref={wrapRef} className="absolute inset-0 w-full h-full overflow-hidden bg-black" style={{ transformStyle: 'preserve-3d' }}>
 
-      {/* SVG Thermal Colormap: grayscale BG canvas → JET colours
-          Black (cold) → Dark blue → Cyan → Yellow-green → Orange → White (hot) */}
+      {/* SVG Thermal Colormap (Fixed WebKit Contrast Bug) */}
       <svg width="0" height="0" className="absolute pointer-events-none">
         <defs>
           <filter id="thermal-colormap" colorInterpolationFilters="sRGB">
+            <feGaussianBlur stdDeviation="8" />
             <feColorMatrix type="matrix" values="
-              1 0 0 0 0
-              1 0 0 0 0
-              1 0 0 0 0
-              0 0 0 1 0"/>
+              3.5 0 0 0 -1.25
+              3.5 0 0 0 -1.25
+              3.5 0 0 0 -1.25
+              0   0 0 1 0"/>
             <feComponentTransfer>
               <feFuncR type="table" tableValues="0.00 0.00 0.00 0.00 0.60 1.00 1.00 1.00 1.00"/>
               <feFuncG type="table" tableValues="0.00 0.00 0.50 0.90 0.90 0.90 0.50 0.00 1.00"/>
@@ -331,16 +362,30 @@ export default function ThermalVisualizer() {
       </svg>
 
       <div className="absolute inset-0 w-full h-full" style={{ willChange: 'transform' }}>
-        {/* Heatmap — blurred + JET-colorized */}
+        {/* Heatmap — Blur + Contrast (Mercurio Líquido) procesado dentro del SVG */}
         <canvas
           ref={bgRef}
           className="absolute inset-0 w-full h-full object-cover"
-          style={{ filter: 'url(#thermal-colormap) blur(1.5px)', opacity: 1.0 }}
+          style={{ 
+            filter: 'url(#thermal-colormap)', 
+            opacity: 1.0 
+          }}
         />
-        {/* Orb nuclei — screen blend so they don't obscure the heatmap */}
+        {/* Orb nuclei */}
         <canvas
           ref={fgRef}
           className="absolute inset-0 w-full h-full object-cover mix-blend-screen"
+        />
+        
+        {/* Scanlines CRT (Ruido analógico) */}
+        <div 
+          ref={scanlineRef}
+          className="absolute inset-0 pointer-events-none mix-blend-overlay"
+          style={{
+            backgroundImage: 'linear-gradient(rgba(0,0,0,0) 50%, rgba(0,0,0,0.5) 50%)',
+            backgroundSize: '100% 4px',
+            opacity: 0.1
+          }}
         />
       </div>
     </div>

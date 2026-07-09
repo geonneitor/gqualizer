@@ -5,11 +5,15 @@ import { motion } from 'framer-motion';
 import { useAudioStore } from '../../../store/useAudioStore';
 import { getAudioEngineInstance } from '../../../audio/AudioEngine';
 
+// Global shared state for ultra-fast DOM <-> WebGL communication without React re-renders
+const globalSharedState = {
+  warpSpeed: 0,
+  mouseX: 0,
+  mouseY: 0
+};
+
 /**
- * CoronaVisualizer (Hybrid 2D/3D Edition)
- * 
- * - Background: The user's genuine MyCn18 image, scaled down and distant.
- * - Foreground: A clean, realistic, subtle eye that matches the nebula.
+ * CoronaVisualizer (Hybrid 2D/3D Edition - Evolved)
  */
 
 const eyeVertexShader = /* glsl */ `
@@ -26,31 +30,19 @@ const eyeFragmentShader = /* glsl */ `
   uniform float uBass;
 
   void main() {
-    // Center UVs and squash vertically to make an oval (like a real eye)
     vec2 uv = vUv - 0.5;
     uv.y *= 1.8; 
     
     float dist = length(uv);
-    
-    // Outer soft fade
     float alpha = smoothstep(0.4, 0.1, dist);
     if (alpha <= 0.0) discard;
     
-    // Iris color matching the exact cyan of the MyCn18 nebula
     vec3 irisColor = vec3(0.0, 0.8, 0.7);
-    
-    // Pupil (Dark center)
     float pupil = smoothstep(0.06, 0.12, dist);
-    
-    // Center bright white star/glare
     float star = smoothstep(0.04, 0.0, dist);
     
     vec3 finalColor = irisColor * pupil;
-    
-    // Intense star flash on bass
     finalColor += vec3(1.0, 1.0, 1.0) * star * (1.0 + uBass * 3.0);
-    
-    // Whole iris glows softly on bass
     finalColor += irisColor * uBass * 0.8 * smoothstep(0.3, 0.1, dist);
     
     gl_FragColor = vec4(finalColor, alpha);
@@ -60,6 +52,7 @@ const eyeFragmentShader = /* glsl */ `
 // --- 3D DISTANT STARS COMPONENT ---
 const starsVertexShader = /* glsl */ `
   varying float vAlpha;
+  varying vec4 vScreenPos;
   attribute float offset;
   uniform float uTime;
   uniform float uBass;
@@ -67,37 +60,46 @@ const starsVertexShader = /* glsl */ `
   void main() {
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mvPosition;
+    vScreenPos = gl_Position;
     
-    // Size reacts violently to bass and distance (reduced base size by half)
     gl_PointSize = (0.75 + uBass * 2.5) * (60.0 / -mvPosition.z);
     
-    // Twinkle effect (out of sync per star using offset)
     vAlpha = 0.3 + 0.5 * sin(uTime * 1.5 + offset);
-    vAlpha += uBass * 1.2; // Flash brightly on beat
+    vAlpha += uBass * 1.2; 
   }
 `;
 
 const starsFragmentShader = /* glsl */ `
   varying float vAlpha;
+  varying vec4 vScreenPos;
   uniform float uOpacity;
+  uniform float uMouseX;
   
   void main() {
     vec2 coord = gl_PointCoord - vec2(0.5);
     float dist = length(coord);
     
-    // Exponential falloff creates a realistic soft glow instead of a hard circle
     float glow = exp(-dist * 8.0);
-    
-    // Add a subtle cross-shaped glare (anamorphic-style starburst)
     float glare = exp(-abs(coord.x) * 25.0) + exp(-abs(coord.y) * 25.0);
-    
-    // Combine core glow and glare, fading out at the edges
     float finalIntensity = max(glow, glare * 0.4) * max(0.0, 1.0 - (dist * 2.0));
     
-    // Core white, edge cyan/blue
-    vec3 color = mix(vec3(0.3, 0.7, 1.0), vec3(1.0, 1.0, 1.0), finalIntensity);
+    vec2 ndc = vScreenPos.xy / vScreenPos.w; // -1 to 1
+    float distToCenter = length(ndc);
+    float occlusion = smoothstep(0.4, 0.0, distToCenter); // 1.0 at center, 0.0 at 0.4 distance
     
-    gl_FragColor = vec4(color, vAlpha * finalIntensity * uOpacity * 1.5);
+    // Ambient peripheral tint (Redshift when turning head)
+    float peripheralTint = abs(uMouseX) * 0.5;
+    vec3 baseColor = vec3(0.3, 0.7, 1.0);
+    vec3 shiftColor = vec3(1.0, 0.1, 0.2); // Redish tint at edges
+    vec3 color = mix(baseColor, shiftColor, peripheralTint * dist);
+    
+    // Stellar Occlusion (inside the nebula)
+    vec3 nebulaColor = vec3(0.9, 0.1, 0.4); // Bright magenta/red
+    color = mix(color, nebulaColor, occlusion * 0.8);
+    float finalAlpha = vAlpha * (1.0 - occlusion * 0.6); // fade out a bit inside nebula
+    
+    color = mix(color, vec3(1.0, 1.0, 1.0), finalIntensity);
+    gl_FragColor = vec4(color, finalAlpha * finalIntensity * uOpacity * 1.5);
   }
 `;
 
@@ -108,20 +110,20 @@ function DistantStars({ isActiveTab }) {
   const uniforms = useMemo(() => ({
     uTime: { value: 0 },
     uBass: { value: 0 },
-    uOpacity: { value: isActiveTab ? 1.0 : 0.2 }
+    uOpacity: { value: isActiveTab ? 1.0 : 0.2 },
+    uMouseX: { value: 0 }
   }), [isActiveTab]);
 
   const [geometry] = useState(() => {
     const geo = new THREE.BufferGeometry();
-    const count = 800; // Massively increased star count for hyperspace feel
+    const count = 1200; 
     const positions = new Float32Array(count * 3);
     const offsets = new Float32Array(count);
     
     for(let i=0; i<count; i++) {
-      // Very far background stars, spread out widely
-      positions[i*3] = (Math.random() - 0.5) * 100;
-      positions[i*3+1] = (Math.random() - 0.5) * 100;
-      positions[i*3+2] = -10 - Math.random() * 50; // Deep in Z
+      positions[i*3] = (Math.random() - 0.5) * 150;
+      positions[i*3+1] = (Math.random() - 0.5) * 150;
+      positions[i*3+2] = -10 - Math.random() * 80; 
       offsets[i] = Math.random() * Math.PI * 2;
     }
     
@@ -140,19 +142,28 @@ function DistantStars({ isActiveTab }) {
         bass = Math.pow(bass, 1.5);
       }
     }
-    // Make stars fly towards the user
+    
+    // 3D Warp Speed Jumpscare Logic
+    const currentWarp = globalSharedState.warpSpeed;
+    const speed = 1.0 + currentWarp;
+    
     const positions = geometry.attributes.position.array;
     for(let i=0; i < positions.length; i+=3) {
-      positions[i+2] += delta * 3.5; // Fly forward in Z (slower drifting speed)
+      positions[i+2] += delta * speed; 
       if (positions[i+2] > 5) {
-        positions[i+2] = -50 - Math.random() * 20; // Reset far away organically
+        positions[i+2] = -80 - Math.random() * 20; 
       }
     }
     geometry.attributes.position.needsUpdate = true;
 
+    // 2.5D Camera Parallax
+    state.camera.rotation.y = THREE.MathUtils.lerp(state.camera.rotation.y, (globalSharedState.mouseX * Math.PI) / 8, 0.05);
+    state.camera.rotation.x = THREE.MathUtils.lerp(state.camera.rotation.x, -(globalSharedState.mouseY * Math.PI) / 8, 0.05);
+
     if (materialRef.current) {
       materialRef.current.uniforms.uTime.value = state.clock.elapsedTime;
       materialRef.current.uniforms.uBass.value = bass;
+      materialRef.current.uniforms.uMouseX.value = globalSharedState.mouseX;
     }
   });
 
@@ -178,14 +189,32 @@ export default function CoronaVisualizer({ isActiveTab }) {
   const bgRef = useRef(null);
   const gasRef = useRef(null);
   const containerRef = useRef(null);
+  const pupilRef = useRef(null);
+  const grainRef = useRef(null);
 
-  // Persistent animation state across frames
   const visualState = useRef({
     persistentZoom: 0,
     scareActive: false,
     scareMultiplier: 0,
-    smoothGas: 0
+    smoothGas: 0,
+    blinkProgress: 0,
+    blinkActive: false,
+    targetMouseX: 0,
+    targetMouseY: 0,
+    currentMouseX: 0,
+    currentMouseY: 0
   });
+
+  // Global Mouse Tracking for Falso Paralaje
+  useEffect(() => {
+    const handlePointerMove = (e) => {
+      const vs = visualState.current;
+      vs.targetMouseX = (e.clientX / window.innerWidth) * 2 - 1;
+      vs.targetMouseY = -(e.clientY / window.innerHeight) * 2 + 1;
+    };
+    window.addEventListener('pointermove', handlePointerMove);
+    return () => window.removeEventListener('pointermove', handlePointerMove);
+  }, []);
 
   useEffect(() => {
     let animationFrameId;
@@ -199,12 +228,9 @@ export default function CoronaVisualizer({ isActiveTab }) {
       let totalEnergy = 0;
 
       if (isPlaying && freq?.length) {
-        // Bass (Punch)
         bass = (freq[0] + freq[1] + freq[2] + freq[3]) / (4 * 255);
-        // Mids (Atmosphere / Gas) - Bins 5 to 15
         for (let i = 5; i < 15; i++) mid += freq[i];
         mid = mid / (10 * 255);
-
         for (let i = 0; i < 16; i++) totalEnergy += freq[i];
       }
       
@@ -213,54 +239,97 @@ export default function CoronaVisualizer({ isActiveTab }) {
       if (bgRef.current && containerRef.current) {
         const vs = visualState.current;
         
-        // 1. Slow, inevitable approach
+        // Update Parallax State
+        vs.currentMouseX += (vs.targetMouseX - vs.currentMouseX) * 0.08;
+        vs.currentMouseY += (vs.targetMouseY - vs.currentMouseY) * 0.08;
+        globalSharedState.mouseX = vs.currentMouseX;
+        globalSharedState.mouseY = vs.currentMouseY;
+
         if (isPlaying) {
           vs.persistentZoom += 0.00008; 
-          // Cap the zoom so it doesn't eventually consume the screen
           if (vs.persistentZoom > 0.15) vs.persistentZoom = 0.15;
         }
 
-        // 2. Terrifying Jumpscare Logic
-        if (!isSilent && !vs.scareActive && Math.random() > 0.9992) {
+        // Biological Blink Logic (Transients)
+        if (!isSilent && !vs.blinkActive && bass > 0.82 && Math.random() > 0.92) {
+          vs.blinkActive = true;
+          vs.blinkProgress = 1.0;
+        }
+
+        let scaleY = 1.0;
+        let blinkDim = 1.0;
+        if (vs.blinkActive) {
+          vs.blinkProgress -= 0.25; // Super fast eyelid close
+          if (vs.blinkProgress <= -0.5) {
+            vs.blinkActive = false;
+          }
+          // Elastic recovery
+          const p = Math.max(0, vs.blinkProgress);
+          scaleY = 1.0 - (p * p); 
+          blinkDim = 1.0 - p;
+        }
+
+        // Terrifying Jumpscare & Warp Speed
+        if (!isSilent && !vs.scareActive && Math.random() > 0.9995) {
           vs.scareActive = true;
-          vs.scareMultiplier = 0.15 + (Math.random() * 0.1); 
+          vs.scareMultiplier = 0.2 + (Math.random() * 0.15); 
         }
         
         if (vs.scareActive) {
-          vs.scareMultiplier *= 0.92;
+          vs.scareMultiplier *= 0.90;
           if (vs.scareMultiplier < 0.001) {
             vs.scareActive = false;
             vs.scareMultiplier = 0;
           }
         }
+        
+        // Pass multiplier to WebGL stars (Light Speed effect)
+        globalSharedState.warpSpeed = vs.scareMultiplier * 500.0;
 
-        // 3. Discomfort / Uncanny Valley: Very slow, irregular breathing scale
         const time = Date.now() / 1000;
         const uncannyScale = Math.sin(time * 0.3) * 0.015 + Math.sin(time * 0.77) * 0.01;
         
-        // CORE NEBULA (EYE) REACTIVITY - Fast, snappy bass
-        const coreScale = 1.0 + vs.persistentZoom + uncannyScale + (bass * 0.05) + vs.scareMultiplier;
-        bgRef.current.style.transform = `scale(${coreScale})`;
-        
-        const brightness = 0.5 + bass * 1.2;
-        const contrast = 1.2 + bass * 0.8;
-        const saturate = 1.2 + bass * 0.5;
-        const hueShift = bass * -40;
-        
-        bgRef.current.style.filter = `brightness(${brightness}) contrast(${contrast}) saturate(${saturate}) hue-rotate(${hueShift}deg) drop-shadow(0 0 ${bass * 30}px rgba(255, 0, 0, 0.4))`;
+        // Smooth autonomous floating (No mouse parallax, no nystagmus)
+        const floatX = Math.sin(time * 0.5) * 15;
+        const floatY = Math.cos(time * 0.4) * 15;
 
-        // GAS LAYER REACTIVITY - Slow, lingering mids (Atmosphere)
-        // Apply heavy smoothing for persistence
-        vs.smoothGas = vs.smoothGas * 0.95 + mid * 0.05;
-        if (gasRef.current) {
-          const gasBrightness = 0.4 + vs.smoothGas * 1.5;
-          const gasScale = 1.0 + vs.persistentZoom + (vs.smoothGas * 0.1);
-          gasRef.current.style.transform = `scale(${gasScale})`;
-          // The gas changes hue wildly but smoothly based on the midrange frequencies
-          gasRef.current.style.filter = `hue-rotate(${60 + vs.smoothGas * 180}deg) saturate(${1.8 + vs.smoothGas}) blur(16px) brightness(${gasBrightness})`;
+        // Base distance (Zoomed out)
+        const baseDistance = 0.70;
+
+        // Core Nebula Transform (Perfect sync with floating)
+        const coreScale = baseDistance + vs.persistentZoom + uncannyScale + (bass * 0.03) + vs.scareMultiplier;
+        bgRef.current.style.transform = `translate3d(${floatX}px, ${floatY}px, 0) scale(${coreScale})`;
+        
+        // Soft, organic color grading
+        const contrast = 1.1 + bass * 0.6; 
+        const brightness = 0.8 + bass * 0.3;
+        const saturate = 1.1 + bass * 0.4;
+        const hueShift = bass * -30;
+        
+        bgRef.current.style.filter = `brightness(${brightness}) contrast(${contrast}) saturate(${saturate}) hue-rotate(${hueShift}deg)`;
+
+        // Pupil Transform
+        if (pupilRef.current) {
+          pupilRef.current.style.transform = `translate3d(${floatX}px, ${floatY}px, 0) scale(${coreScale}, ${coreScale * scaleY})`;
+          
+          const pupBrightness = (0.7 + bass * 0.8) * blinkDim;
+          pupilRef.current.style.filter = `brightness(${pupBrightness}) contrast(${contrast}) saturate(${saturate}) hue-rotate(${hueShift}deg) drop-shadow(0 0 ${bass * 20}px rgba(255, 0, 0, 0.2))`;
         }
 
-        // Horror Glitch Logic in Silence
+        // Gas Layer Transform
+        vs.smoothGas = vs.smoothGas * 0.95 + mid * 0.05;
+        if (gasRef.current) {
+          const gasScale = baseDistance + vs.persistentZoom + (vs.smoothGas * 0.1);
+          gasRef.current.style.transform = `translate3d(${floatX * 0.6}px, ${floatY * 0.6}px, 0) scale(${gasScale})`;
+          const gasBrightness = (0.4 + vs.smoothGas * 1.0) * blinkDim;
+          
+          gasRef.current.style.filter = `hue-rotate(${60 + vs.smoothGas * 180}deg) saturate(${1.4 + vs.smoothGas}) blur(16px) brightness(${gasBrightness}) contrast(${1.0 + bass * 0.4})`;
+        }
+
+        if (grainRef.current) {
+          grainRef.current.style.transform = `translate(${Math.random() * 5}px, ${Math.random() * 5}px)`;
+        }
+
         if (isSilent && Math.random() > 0.95) {
           containerRef.current.style.opacity = '0'; 
         } else {
@@ -281,83 +350,53 @@ export default function CoronaVisualizer({ isActiveTab }) {
   return (
     <div ref={containerRef} className="absolute inset-0 w-full h-full overflow-hidden bg-[#020101] transition-opacity duration-75">
       
-      {/* Dynamic 3D-like Nebula Layers (bg-cover removes black borders) */}
       <div className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none mix-blend-screen">
         
-        {/* Layer 0: Ambient Deep Glow (Bleeds into the stars completely breaking the silhouette) */}
-        <motion.div
-          initial={{ scale: 1.0, rotate: 0, x: 0, y: 0 }}
-          animate={{ scale: 1.1, rotate: -360, x: [0, -30, 20, 0], y: [0, 20, -30, 0] }}
-          transition={{ 
-            scale: { duration: 120, repeat: Infinity, repeatType: "reverse", ease: "easeInOut" },
-            rotate: { duration: 1800, repeat: Infinity, ease: "linear" },
-            x: { duration: 90, repeat: Infinity, ease: "easeInOut", repeatType: "reverse" },
-            y: { duration: 110, repeat: Infinity, ease: "easeInOut", repeatType: "reverse" }
-          }}
-          className="absolute w-[140vmin] h-[140vmin] md:w-[100vmin] md:h-[100vmin] opacity-30 pointer-events-none"
-        >
-          <div 
-            className="w-full h-full bg-center bg-cover bg-no-repeat rounded-full"
-            style={{ 
-              backgroundImage: 'url(/nebulosa.jpg)',
-              maskImage: 'radial-gradient(circle at center, black 10%, transparent 85%)',
-              WebkitMaskImage: 'radial-gradient(circle at center, black 10%, transparent 85%)',
-              filter: 'saturate(2.0) blur(40px)'
-            }}
-          />
-        </motion.div>
-
-        {/* Layer 1: Core Nebula */}
-        <motion.div
-          initial={{ scale: 0.9, rotate: 0, x: 0, y: 0 }}
-          animate={{ scale: 1.0, rotate: 360, x: [0, 10, -10, 0], y: [0, -10, 10, 0] }}
-          transition={{ 
-            scale: { duration: 60, repeat: Infinity, repeatType: "reverse", ease: "easeInOut" },
-            rotate: { duration: 1200, repeat: Infinity, ease: "linear" },
-            x: { duration: 40, repeat: Infinity, ease: "easeInOut", repeatType: "reverse" },
-            y: { duration: 50, repeat: Infinity, ease: "easeInOut", repeatType: "reverse" }
-          }}
-          className="absolute w-[90vmin] h-[90vmin] md:w-[70vmin] md:h-[70vmin]"
-        >
+        {/* Core Nebula (Layer 1) - Faded borders using intersect mask */}
+        <div className="absolute w-[100vmin] h-[100vmin] md:w-[80vmin] md:h-[80vmin] pointer-events-none mix-blend-lighten">
           <div 
             ref={bgRef}
-            className="w-full h-full bg-center bg-cover bg-no-repeat transition-transform duration-75 ease-out opacity-80 rounded-full"
+            className="w-full h-full bg-center bg-cover bg-no-repeat transition-transform duration-75 ease-out rounded-full origin-center"
             style={{ 
               backgroundImage: 'url(/nebulosa.jpg)',
-              maskImage: 'radial-gradient(ellipse at center, black 40%, transparent 80%)',
-              WebkitMaskImage: 'radial-gradient(ellipse at center, black 40%, transparent 80%)'
+              maskImage: 'radial-gradient(ellipse at center, transparent 10%, rgba(0,0,0,0.4) 20%, black 35%, black 100%), linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%), linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%)',
+              maskComposite: 'intersect',
+              WebkitMaskImage: 'radial-gradient(ellipse at center, transparent 10%, rgba(0,0,0,0.4) 20%, black 35%, black 100%), linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%), linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%)',
+              WebkitMaskComposite: 'source-in'
             }}
           />
-        </motion.div>
+        </div>
 
-        {/* Layer 2: Subtle Foreground Ethereal Gas (Wobbling to simulate gas drift) */}
-        <motion.div
-          initial={{ scale: 1.0, rotate: 45, x: 0, y: 0 }}
-          animate={{ scale: 1.2, rotate: -315, x: [0, -25, 15, 0], y: [0, 25, -15, 0] }}
-          transition={{ 
-            scale: { duration: 90, repeat: Infinity, repeatType: "reverse", ease: "easeInOut" },
-            rotate: { duration: 1500, repeat: Infinity, ease: "linear" },
-            x: { duration: 65, repeat: Infinity, ease: "easeInOut", repeatType: "reverse" },
-            y: { duration: 75, repeat: Infinity, ease: "easeInOut", repeatType: "reverse" }
-          }}
-          className="absolute w-[105vmin] h-[105vmin] md:w-[85vmin] md:h-[85vmin] opacity-40 mix-blend-screen pointer-events-none"
-        >
-          {/* gasRef connects to the independent Mid-frequency audio reactivity */}
+        {/* The Pupil (Layer 1.5) - Tiny mask to isolate center, avoids border crop inherently */}
+        <div className="absolute w-[100vmin] h-[100vmin] md:w-[80vmin] md:h-[80vmin] pointer-events-none mix-blend-screen">
+          <div 
+            ref={pupilRef}
+            className="w-full h-full bg-center bg-cover bg-no-repeat transition-transform duration-75 ease-out rounded-full origin-center"
+            style={{ 
+              backgroundImage: 'url(/nebulosa.jpg)',
+              maskImage: 'radial-gradient(ellipse at center, black 8%, rgba(0,0,0,0.5) 15%, transparent 25%)',
+              WebkitMaskImage: 'radial-gradient(ellipse at center, black 8%, rgba(0,0,0,0.5) 15%, transparent 25%)'
+            }}
+          />
+        </div>
+
+        {/* Ethereal Gas (Layer 2) - Faded borders using intersect mask */}
+        <div className="absolute w-[115vmin] h-[115vmin] md:w-[95vmin] md:h-[95vmin] opacity-50 mix-blend-screen pointer-events-none">
           <div 
             ref={gasRef}
-            className="w-full h-full bg-center bg-cover bg-no-repeat rounded-full transition-transform duration-500 ease-out"
+            className="w-full h-full bg-center bg-cover bg-no-repeat rounded-full origin-center"
             style={{ 
               backgroundImage: 'url(/nebulosa.jpg)',
-              maskImage: 'radial-gradient(ellipse at center, transparent 20%, black 45%, transparent 75%)',
-              WebkitMaskImage: 'radial-gradient(ellipse at center, transparent 20%, black 45%, transparent 75%)',
-              filter: 'hue-rotate(60deg) saturate(1.8) blur(16px)'
+              maskImage: 'radial-gradient(ellipse at center, transparent 20%, rgba(0,0,0,0.8) 40%, rgba(0,0,0,0.4) 100%), linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%), linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%)',
+              maskComposite: 'intersect',
+              WebkitMaskImage: 'radial-gradient(ellipse at center, transparent 20%, rgba(0,0,0,0.8) 40%, rgba(0,0,0,0.4) 100%), linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%), linear-gradient(to right, transparent 0%, black 15%, black 85%, transparent 100%)',
+              WebkitMaskComposite: 'source-in'
             }}
           />
-        </motion.div>
+        </div>
 
       </div>
 
-      {/* Deep Space Vignette (Pushes the edges into total darkness to hide image bounds) */}
       <div className="absolute inset-0 z-10 pointer-events-none bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(0,0,0,0.95)_70%,#000_100%)]" />
 
       {/* 3D WEBGL OVERLAY */}
@@ -366,10 +405,21 @@ export default function CoronaVisualizer({ isActiveTab }) {
         gl={{ antialias: false, alpha: true, powerPreference: 'low-power' }}
         style={{ position: 'absolute', inset: 0, background: 'transparent' }}
         frameloop={isActiveTab || isZenMode ? 'always' : 'never'}
-        className="z-20 mix-blend-screen"
+        className="z-20 mix-blend-screen pointer-events-none"
       >
+        <fog attach="fog" args={['#05001a', 15, 60]} />
         <DistantStars isActiveTab={isActiveTab} />
       </Canvas>
+      
+      {/* FILM GRAIN (NOISE PASS) */}
+      <div 
+        ref={grainRef}
+        className="absolute w-[110%] h-[110%] -top-[5%] -left-[5%] z-30 pointer-events-none mix-blend-overlay"
+        style={{
+          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
+          opacity: 0.15,
+        }}
+      />
       
     </div>
   );
