@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { useAudioStore } from './store/useAudioStore';
 import { getAudioEngineInstance } from './audio/AudioEngine';
 
@@ -32,15 +33,18 @@ function App() {
   }
 
   return (
-    <AppShell activeTab={activeTab} setActiveTab={setActiveTab}>
-      <div className={activeTab === 'void' ? 'block w-full h-full' : 'hidden'}>
-        <VoidTab activeTab={activeTab} />
-      </div>
-      {activeTab === 'spectra' && <SpectraTab />}
-      {activeTab === 'tuner' && <TunerTab />}
-      {activeTab === 'alchemy' && <AlchemyTab />}
-      {activeTab === 'archive' && <ArchiveTab />}
-    </AppShell>
+    <>
+      <AppShell activeTab={activeTab} setActiveTab={setActiveTab}>
+        <div className={activeTab === 'void' ? 'block w-full h-full' : 'hidden'}>
+          <VoidTab activeTab={activeTab} />
+        </div>
+        {activeTab === 'spectra' && <SpectraTab />}
+        {activeTab === 'tuner' && <TunerTab />}
+        {activeTab === 'alchemy' && <AlchemyTab />}
+        {activeTab === 'archive' && <ArchiveTab />}
+      </AppShell>
+      <Analytics />
+    </>
   );
 }
 
